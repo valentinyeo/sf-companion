@@ -39,6 +39,7 @@ OPENCODE_AUTH_FILES = (
 )
 OPENCODE_MONTHLY_SECONDS = 30 * 24 * 3600
 OPENCODE_ANCHOR_MAX_AGE = 7 * 86400
+AGY_WEEK_SECONDS = 7 * 86400
 AGY_TIMEOUT_SECONDS = 60
 AGY_PRINT_TIMEOUT = "45s"
 AGY_PERCENT = re.compile(r"^(\d{1,3})%$")
@@ -613,6 +614,10 @@ def usage_part(ub, g, now):
             resets = antigravity["resetsAt"]
             windows = antigravity["windows"]
             note = None
+            if used is not None and resets is not None:
+                gone = 100 * (now - (resets - AGY_WEEK_SECONDS)) / AGY_WEEK_SECONDS
+                if 0 <= gone <= 100:
+                    delta = used - gone
         if plan == "commandcode":
             commandcode = commandcode_reading(credits, now)
             if commandcode is not None:
