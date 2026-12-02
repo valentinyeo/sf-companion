@@ -21,7 +21,7 @@ import time
 
 HOUR = 3600
 WEEK = 7 * 86400
-VERSION = 5
+VERSION = 6
 PARALLEL_MINIMUM_FILES = 64
 MAX_WORKERS = 8
 RELEASE_EVERY = 16 * 1024 * 1024
@@ -269,7 +269,7 @@ def transcript(path, provider, prices, issues):
         row["listCostUsd"] = cost_of(values, model, prices)
         if provider == "pi":
             cost = message["usage"].get("cost", {})
-            if isinstance(cost, dict) and cost.get("totalFromProvider") is False and numeric(cost.get("total")):
+            if isinstance(cost, dict) and cost.get("totalFromProvider") is False and numeric(cost.get("total")) and cost["total"] > 0:
                 row["listCostUsd"] = cost["total"]
         requests[row["id"]] = row
     for row in requests.values():
