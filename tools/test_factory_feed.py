@@ -328,6 +328,8 @@ class FeedPlanCards(unittest.TestCase):
             {"label": "claude/gpt 5h", "usedPct": 0.0},
         ])
         self.assertIsNone(antigravity["note"])
+        self.assertAlmostEqual(antigravity["paceDelta"], 24.948, places=2)
+        self.assertEqual(antigravity["tone"], "hot")
 
     def test_antigravity_runs_agy_in_an_empty_directory(self):
         self.limits("{}")

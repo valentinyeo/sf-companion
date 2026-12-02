@@ -222,6 +222,20 @@ class BurnReportTests(unittest.TestCase):
         self.assertEqual(row["listCostUsd"], 0.75)
         self.assertNotIn("private", json.dumps(self.report()))
 
+    def test_pi_zero_cost_without_a_provider_total_keeps_the_list_price(self):
+        path = self.home / ".pi/agent/sessions/project/session.jsonl"
+        write_rows(path, [
+            {"type": "session", "id": "pi-session", "cwd": "/work/pi-project"},
+            {"type": "message", "id": "reply", "timestamp": burn.iso(NOW - 3600), "message": {
+                "role": "assistant", "provider": "commandcode", "model": "fixture-model",
+                "content": [{"type": "text", "text": "reply"}],
+                "usage": {"input": 10, "output": 2, "cacheRead": 100, "cacheWrite": 3,
+                          "cost": {"total": 0, "totalFromProvider": False}}}},
+        ])
+        row = self.report()["rows"][0]
+        self.assertEqual(row["plan"], "commandcode")
+        self.assertAlmostEqual(row["listCostUsd"], (20 + 20 + 20 + 7.5) / 1_000_000)
+
     def test_agent_host_native_session_maps_to_the_published_chat_name(self):
         root = self.home / ".local/state/multiprompt"
         (root / "agent-host").mkdir(parents=True)
