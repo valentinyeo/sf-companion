@@ -80,14 +80,14 @@ const className = (...styles: readonly stylex.StyleXStyles[]) =>
 
 const navTargetOf = (route: SiteRouteValue): NavTarget =>
   SiteRoute.match(route, {
-    Burn: () => "usage",
-    Chats: () => "chats",
-    Entry: ({ section }) => section,
-    Factory: () => "factory",
-    Home: () => "none",
-    List: ({ section }) => section,
-    NotFound: () => "none",
-    Usage: () => "usage",
+    Burn: (): NavTarget => "usage",
+    Chats: (): NavTarget => "chats",
+    Entry: ({ section }): NavTarget => section,
+    Factory: (): NavTarget => "factory",
+    Home: (): NavTarget => "none",
+    List: ({ section }): NavTarget => section,
+    NotFound: (): NavTarget => "none",
+    Usage: (): NavTarget => "usage",
   });
 
 const navLink = (
