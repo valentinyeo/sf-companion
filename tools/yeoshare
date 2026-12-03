@@ -1,0 +1,272 @@
+#!/usr/bin/env node
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync, realpathSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const HUB = "https://yeoux.net";
+export const KEY_ITEM = "Yeoux Site Share";
+export const ACCESS_KEY_ITEM = "Yeoux Site Access Gates";
+export const KEY_FIELDS = ["CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET"];
+export const SECTIONS = ["explorations", "reports", "wireframes"];
+
+const SECTION_FLAGS = new Map([
+  ["--exploration", "explorations"],
+  ["--report", "reports"],
+  ["--wireframe", "wireframes"],
+]);
+
+const VALUE_FLAGS = new Set(["--project", "--title", "--date"]);
+
+const SLUG_PATTERN = /^[A-Za-z0-9._-]{1,120}$/u;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
+const PROJECT_PATTERN = /^[a-z0-9-]{1,40}$/u;
+
+const CONTENT_TYPES = new Map([
+  ["gif", "image/gif"],
+  ["htm", "text/html; charset=utf-8"],
+  ["html", "text/html; charset=utf-8"],
+  ["jpeg", "image/jpeg"],
+  ["jpg", "image/jpeg"],
+  ["json", "application/json"],
+  ["md", "text/markdown; charset=utf-8"],
+  ["mp4", "video/mp4"],
+  ["pdf", "application/pdf"],
+  ["png", "image/png"],
+  ["svg", "image/svg+xml"],
+  ["txt", "text/plain; charset=utf-8"],
+  ["webp", "image/webp"],
+]);
+
+export const HELP = `Usage: yeoshare [--report | --wireframe] [--project <name>] [--title <text>] [--date YYYY-MM-DD] <file>
+       yeoshare [--report | --wireframe] --delete <file-or-url>
+
+Uploads a file to ${HUB} (Cloudflare Access: only Valentin can open it) and prints its URL.
+yeoux.net is the default hub for every repo and agent: explorations, reports, quick HTML drafts
+(pstack HTML drafts too), and wireframes all go here. The exceptions are Hypertask, which has its
+own app, and repos with a client-facing portal of their own, such as crolab.org.
+
+  (default), --exploration  research, plans and experiments  -> ${HUB}/explorations/<slug>
+  --report                  finished reports and status pages -> ${HUB}/reports/<slug>
+  --wireframe               quick HTML drafts and wireframes  -> ${HUB}/wireframes/<slug>
+
+Every index lists newest first and can be filtered by project: ${HUB}/?project=<name>.
+The same file path always gets the same URL, so running it again updates the page in place.
+--delete removes a published page. A URL selects its own section; a file uses the section flag.
+--project defaults to the name of the git repo holding the file. --date defaults to today.
+Keys come from 1Password through yeo-key (items "${KEY_ITEM}" and "${ACCESS_KEY_ITEM}"), never from a file.
+Never upload secrets, credentials, customer data, or internal infra docs.`;
+
+export const contentType = (slug) =>
+  CONTENT_TYPES.get(slug.toLowerCase().split(".").pop() ?? "") ?? null;
+
+export const isValidSlug = (slug) =>
+  SLUG_PATTERN.test(slug) && slug !== "." && slug !== "..";
+
+const valueFor = (flag, value) => {
+  if (value === undefined) return { error: `${flag} needs a value` };
+  if (flag === "--date" && !DATE_PATTERN.test(value)) {
+    return { error: "--date must look like 2026-10-17" };
+  }
+  if (flag === "--project" && !PROJECT_PATTERN.test(value.toLowerCase())) {
+    return { error: "--project must be lowercase letters, digits and dashes" };
+  }
+  return { value: flag === "--project" ? value.toLowerCase() : value };
+};
+
+export function parseArgs(argv) {
+  const options = {
+    date: "",
+    delete: false,
+    file: "",
+    project: "",
+    section: "explorations",
+    title: "",
+  };
+  let sectionFlag = "";
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === "-h" || arg === "--help") return { help: true };
+    if (arg === "--delete") {
+      options.delete = true;
+    } else if (SECTION_FLAGS.has(arg)) {
+      if (sectionFlag !== "" && sectionFlag !== arg) {
+        return { error: `choose one of --exploration, --report, --wireframe` };
+      }
+      sectionFlag = arg;
+      options.section = SECTION_FLAGS.get(arg);
+    } else if (VALUE_FLAGS.has(arg)) {
+      index += 1;
+      const parsed = valueFor(arg, argv[index]);
+      if (parsed.error !== undefined) return { error: parsed.error };
+      options[arg.slice(2)] = parsed.value;
+    } else if (arg.startsWith("-")) {
+      return { error: `unknown option ${arg}` };
+    } else if (options.file !== "") {
+      return { error: "give one file" };
+    } else {
+      options.file = arg;
+    }
+  }
+  if (options.file === "") return { error: "give a file" };
+  return { options };
+}
+
+export function slugFromName(id, name) {
+  const cleaned =
+    name.replaceAll(/[^A-Za-z0-9._-]+/gu, "-").replaceAll(/^-+|-+$/gu, "") ||
+    "file";
+  const dot = cleaned.lastIndexOf(".");
+  const extension =
+    dot > 0 && cleaned.length - dot <= 6 ? cleaned.slice(dot) : "";
+  const stem =
+    (extension === "" ? cleaned : cleaned.slice(0, dot)).replace(/-+$/u, "") ||
+    "file";
+  return `${id}-${stem.slice(0, 110 - extension.length)}${extension}`;
+}
+
+export function slugFor(realPath) {
+  const id = createHash("sha256").update(realPath).digest("hex").slice(0, 8);
+  return slugFromName(id, path.basename(realPath));
+}
+
+export const itemUrl = (section, slug) => `${HUB}/${section}/${slug}`;
+
+const isUrl = (value) => /^[a-z][a-z0-9+.-]*:\/\//iu.test(value);
+
+export function deleteTarget(
+  target,
+  section = "explorations",
+  real = realpathSync
+) {
+  if (!isUrl(target)) return itemUrl(section, slugFor(real(target)));
+  const url = new URL(target);
+  const parts = url.pathname.split("/");
+  if (
+    url.origin !== HUB ||
+    url.username !== "" ||
+    url.password !== "" ||
+    parts.length !== 3 ||
+    !SECTIONS.includes(parts[1]) ||
+    !isValidSlug(parts[2])
+  ) {
+    throw new Error(
+      `delete URL must be ${HUB}/<explorations|reports|wireframes>/<slug>`
+    );
+  }
+  return `${url.origin}${url.pathname}`;
+}
+
+export function repoName(file, run = execFileSync) {
+  try {
+    const top = run(
+      "git",
+      ["-C", path.dirname(file), "rev-parse", "--show-toplevel"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }
+    ).trim();
+    return path
+      .basename(top)
+      .toLowerCase()
+      .replaceAll(/[^a-z0-9-]+/gu, "-")
+      .slice(0, 40);
+  } catch {
+    return "";
+  }
+}
+
+export function readKeys(
+  read = (args) => execFileSync("yeo-key", args, { encoding: "utf8" })
+) {
+  const share = read([KEY_ITEM, "SHARE_TOKEN"]).trim();
+  const lines = read([ACCESS_KEY_ITEM, ...KEY_FIELDS])
+    .trim()
+    .split("\n");
+  const access = Object.fromEntries(
+    lines.map((line) => {
+      const split = line.indexOf("=");
+      return [line.slice(0, split), line.slice(split + 1)];
+    })
+  );
+  return { SHARE_TOKEN: share, ...access };
+}
+
+export function uploadHeaders(options, slug, keys, project) {
+  const headers = {
+    Authorization: `Bearer ${keys.SHARE_TOKEN}`,
+    "CF-Access-Client-Id": keys.CF_ACCESS_CLIENT_ID,
+    "CF-Access-Client-Secret": keys.CF_ACCESS_CLIENT_SECRET,
+    "Content-Type": contentType(slug) ?? "application/octet-stream",
+  };
+  if (project !== "") headers["X-Project"] = project;
+  if (options.title !== "") headers["X-Title"] = options.title;
+  if (options.date !== "") headers["X-Date"] = options.date;
+  return headers;
+}
+
+const fail = (message, code) => {
+  console.error(`yeoshare: ${message}`);
+  process.exit(code);
+};
+
+const resolveTarget = (options) => {
+  try {
+    if (options.delete) {
+      return { url: deleteTarget(options.file, options.section) };
+    }
+    const file = realpathSync(options.file);
+    return { file, slug: slugFor(file) };
+  } catch (error) {
+    return {
+      error:
+        error.code === "ENOENT"
+          ? `no such file ${options.file}`
+          : error.message,
+    };
+  }
+};
+
+export async function main(argv = process.argv.slice(2)) {
+  const { error, help, options } = parseArgs(argv);
+  if (help) {
+    console.log(HELP);
+    return;
+  }
+  if (error !== undefined) fail(`${error}\n\n${HELP}`, 2);
+  const target = resolveTarget(options);
+  if (target.error !== undefined) fail(target.error, 2);
+  const keys = readKeys();
+  if (options.delete) {
+    const response = await fetch(target.url, {
+      headers: {
+        Authorization: `Bearer ${keys.SHARE_TOKEN}`,
+        "CF-Access-Client-Id": keys.CF_ACCESS_CLIENT_ID,
+        "CF-Access-Client-Secret": keys.CF_ACCESS_CLIENT_SECRET,
+      },
+      method: "DELETE",
+    });
+    if (!response.ok)
+      fail(`delete failed (${response.status}) ${target.url}`, 1);
+    console.log(`deleted ${target.url}`);
+    return;
+  }
+  const project =
+    options.project === "" ? repoName(target.file) : options.project;
+  const response = await fetch(itemUrl(options.section, target.slug), {
+    body: readFileSync(target.file),
+    headers: uploadHeaders(options, target.slug, keys, project),
+    method: "PUT",
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    fail(`upload failed (${response.status}) ${body.error ?? ""}`, 1);
+  }
+  console.log(body.url);
+}
+
+const invokedDirectly =
+  import.meta.main ??
+  (process.argv[1] !== undefined &&
+    realpathSync(process.argv[1]) === fileURLToPath(import.meta.url));
+
+if (invokedDirectly) await main();

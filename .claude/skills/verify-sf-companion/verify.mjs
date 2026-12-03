@@ -54,8 +54,29 @@ const journeyRoutes = {
   "usage-entry": "Usage",
   "usage-updated": "Usage",
 };
-const absentJourneys = new Map(
-  Object.entries(journeyRoutes)
+const itemSource = await readFile(
+  join(site, "apps/web/src/content/item.ts"),
+  "utf8"
+).catch(() => "");
+const sectionLiterals = itemSource.match(
+  /export const Section = Schema\.Literals\(\[([^\]]*)\]\)/u
+);
+const hubSections =
+  sectionLiterals === null
+    ? ["explorations", "reports"]
+    : [...sectionLiterals[1].matchAll(/"([a-z0-9-]+)"/gu)].map(
+        (match) => match[1]
+      );
+const projectFilter = itemSource.includes("export const itemsForProject");
+const journeySections = {
+  "wireframes-index": "wireframes",
+  "wireframes-index-empty": "wireframes",
+  "wireframes-index-trailing-slash": "wireframes",
+  "wireframes-item": "wireframes",
+  "wireframes-scope": "wireframes",
+};
+const absentJourneys = new Map([
+  ...Object.entries(journeyRoutes)
     .filter(
       ([journey, route]) =>
         (allJourneys || selected.has(journey)) &&
@@ -65,8 +86,25 @@ const absentJourneys = new Map(
     .map(([journey, route]) => [
       journey,
       `apps/web/src/features/route.ts declares no ${route} route on this revision, so there is no page to drive.`,
-    ])
-);
+    ]),
+  ...Object.entries(journeySections)
+    .filter(
+      ([journey, section]) =>
+        (allJourneys || selected.has(journey)) && !hubSections.includes(section)
+    )
+    .map(([journey, section]) => [
+      journey,
+      `apps/web/src/content/item.ts declares no ${section} section on this revision, so there is no index to drive.`,
+    ]),
+  ...((allJourneys || selected.has("home-project-filter")) && !projectFilter
+    ? [
+        [
+          "home-project-filter",
+          "apps/web/src/content/item.ts has no project filter on this revision, so there is no filter to drive.",
+        ],
+      ]
+    : []),
+]);
 const wants = (journey) =>
   (allJourneys || selected.has(journey)) && !absentJourneys.has(journey);
 const usagePage = declaredRoutes === null || declaredRoutes.has("Usage");
@@ -100,11 +138,16 @@ const seededHubJourneys = [
   "explorations-item",
   "explorations-scope",
   "home-links",
+  "home-project-filter",
   "home-sections",
   "reports-index",
   "reports-index-trailing-slash",
   "reports-item",
   "reports-scope",
+  "wireframes-index",
+  "wireframes-index-trailing-slash",
+  "wireframes-item",
+  "wireframes-scope",
   "items-serve",
   "items-head",
   "items-missing",
@@ -136,6 +179,7 @@ const runEmpty = [
   "home-empty",
   "reports-index-empty",
   "explorations-index-empty",
+  "wireframes-index-empty",
   "not-found",
 ].some(wants);
 const runSparse = sparseJourneys.some(wants);
@@ -1598,13 +1642,26 @@ async function driveHub(page, state, record, id) {
         `${id}: home did not link both sections to their ten-item indexes`
       );
       await page.getByText("yeo-ux · 2026-11-12", { exact: true }).waitFor();
+      if (hubSections.includes("wireframes")) {
+        await heading("Wireframes").waitFor();
+        for (const name of [
+          "Hub nav layout",
+          "Checkout flow wireframe",
+          "Settings drawer draft",
+        ]) {
+          await label(name).waitFor();
+        }
+        await section("Wireframes")
+          .getByRole("link", { name: "All 3", exact: true })
+          .waitFor();
+      }
       await page.screenshot({
         path: join(proof, `hub-home-${id}.png`),
         fullPage: true,
       });
     }
     await record(
-      "hub: home shows both sections with their newest rows",
+      "hub: home shows every hub section with its newest rows",
       "home-sections"
     );
   }
@@ -1815,6 +1872,144 @@ async function driveHub(page, state, record, id) {
         "exploration-item"
       );
     }
+    if (wants("home-project-filter")) {
+      await page.goto("/", { waitUntil: "networkidle" });
+      const filter = page.getByRole("navigation", { name: "Project filter" });
+      await filter
+        .getByRole("link", { name: "All projects", exact: true })
+        .waitFor();
+      assert.equal(
+        await filter
+          .getByRole("link", { name: "All projects", exact: true })
+          .getAttribute("aria-current"),
+        "page",
+        `${id}: the unfiltered home did not mark All projects as current`
+      );
+      await filter.getByRole("link", { name: /^yeo-ux \d+$/u }).click();
+      await page.waitForURL(
+        (url) => url.searchParams.get("project") === "yeo-ux"
+      );
+      assert.equal(
+        await filter
+          .getByRole("link", { name: /^yeo-ux \d+$/u })
+          .getAttribute("aria-current"),
+        "page",
+        `${id}: the yeo-ux chip is not marked current after choosing it`
+      );
+      await label("Client pricing review").waitFor();
+      await label("Hub nav layout").waitFor();
+      assert.equal(
+        await label("Factory feed notes").count(),
+        0,
+        `${id}: a hypertask report stayed on the yeo-ux home`
+      );
+      assert.equal(
+        await label("Checkout flow wireframe").count(),
+        0,
+        `${id}: a hypertask wireframe stayed on the yeo-ux home`
+      );
+      await page.screenshot({
+        path: join(proof, `hub-home-project-${id}.png`),
+        fullPage: true,
+      });
+      await record(
+        "hub: choosing a project chip filters every home section to it",
+        "home-project-filter"
+      );
+      await page.goto("/reports?project=ezyfit", { waitUntil: "networkidle" });
+      await heading("Reports").waitFor();
+      await page.getByText("ezyfit · 2026-10-30", { exact: true }).waitFor();
+      assert.equal(
+        await label("Client pricing review").count(),
+        0,
+        `${id}: a yeo-ux report stayed on the ezyfit reports index`
+      );
+      await record(
+        "hub: a project query filters a section index",
+        "home-project-filter"
+      );
+    }
+    if (wants("wireframes-index")) {
+      await page.goto("/", { waitUntil: "networkidle" });
+      await navigation
+        .getByRole("link", { name: "Wireframes", exact: true })
+        .click();
+      await heading("Wireframes").waitFor();
+      await page.getByText("3 items.", { exact: false }).waitFor();
+      await page.getByText("yeo-ux · 2026-11-28", { exact: true }).waitFor();
+      await page.getByText("hypertask · 2026-11-21", { exact: true }).waitFor();
+      assert.equal(
+        await navigation
+          .getByRole("link", { name: "Wireframes", exact: true })
+          .getAttribute("aria-current"),
+        "page",
+        `${id}: Primary navigation does not mark Wireframes as the open page`
+      );
+      await page.screenshot({
+        path: join(proof, `hub-wireframes-${id}.png`),
+        fullPage: true,
+      });
+      await record(
+        "hub: wireframes index lists every draft with project and date",
+        "wireframes-index"
+      );
+    }
+    if (wants("wireframes-index-trailing-slash")) {
+      const trailing = await page.request.get("/wireframes/");
+      assert.equal(
+        trailing.status(),
+        200,
+        `${id}: /wireframes/ answered ${trailing.status()}, not the index`
+      );
+      const body = await trailing.text();
+      assert.match(
+        body,
+        /3 items\./u,
+        `${id}: /wireframes/ served no wireframes index`
+      );
+      assert.match(
+        body,
+        /Hub nav layout/u,
+        `${id}: /wireframes/ served no wireframes index`
+      );
+      await record(
+        "hub: the wireframes index keeps its trailing slash",
+        "wireframes-index-trailing-slash"
+      );
+    }
+    if (wants("wireframes-scope")) {
+      if (!wants("wireframes-index")) {
+        await page.goto("/wireframes", { waitUntil: "networkidle" });
+        await heading("Wireframes").waitFor();
+      }
+      for (const name of ["Client pricing review", "Motion study"]) {
+        assert.equal(
+          await label(name).count(),
+          0,
+          `${id}: ${name} reached the wireframes index`
+        );
+      }
+      await record(
+        "hub: wireframes index keeps report and exploration items off its list",
+        "wireframes-scope"
+      );
+    }
+    if (wants("wireframes-item")) {
+      if (!wants("wireframes-index")) {
+        await page.goto("/wireframes", { waitUntil: "networkidle" });
+        await heading("Wireframes").waitFor();
+      }
+      await openStoredItem(
+        page,
+        record,
+        id,
+        "wireframes-item",
+        "Hub nav layout",
+        "/wireframes/5d2a8c41-hub-nav-layout.html",
+        "Fixture hub nav body.",
+        "wireframe-item"
+      );
+    }
     await driveItems(page, record, id);
   } else {
     if (wants("home-empty")) {
@@ -1822,7 +2017,7 @@ async function driveHub(page, state, record, id) {
       await page.getByText("No reports yet.", { exact: true }).waitFor();
       assert.equal(await label("Motion study").count(), 0);
       assert.equal(await label("Client pricing review").count(), 0);
-      assert.equal(await label("All 0").count(), 2);
+      assert.equal(await label("All 0").count(), hubSections.length);
       await record(
         "hub: empty home says a section holds nothing",
         "home-empty"
@@ -1836,6 +2031,16 @@ async function driveHub(page, state, record, id) {
       await record(
         "hub: empty reports index says 0 items",
         "reports-index-empty"
+      );
+    }
+    if (wants("wireframes-index-empty")) {
+      await page.goto("/wireframes", { waitUntil: "networkidle" });
+      await heading("Wireframes").waitFor();
+      await page.getByText("0 items.", { exact: false }).waitFor();
+      await page.getByText("No wireframes yet.", { exact: true }).waitFor();
+      await record(
+        "hub: empty wireframes index says 0 items",
+        "wireframes-index-empty"
       );
     }
     if (wants("explorations-index-empty")) {

@@ -41,11 +41,13 @@ The route travels from `entry.server.ts` to the browser as Foldkit Flags, so the
 
 ## Content
 
-Home, Explorations, and Reports read the `yeoux-site-content` R2 bucket: `x/` holds explorations, `r/` holds reports, and `d/` belongs to the dash app and is never read here. Each object's custom metadata carries `date`, `project`, and `title`, and `content/item.ts` falls back to the slug and the upload date when a field is missing. The same bucket also opens the same Access service token, so the hub and `yeoshare` read one list.
+yeoux.net is the default hub for every repo and agent except Hypertask and repos with their own client portal (such as crolab.org): explorations, reports, quick HTML drafts, and wireframes all land here. Home, Explorations, Reports, and Wireframes read the `yeoux-site-content` R2 bucket: `x/` holds explorations, `r/` holds reports, `w/` holds wireframes and quick HTML drafts, and `d/` belongs to the dash app and is never read here. Each object's custom metadata carries `date`, `project`, and `title`, and `content/item.ts` falls back to the slug and the upload date when a field is missing. The same bucket also opens the same Access service token, so the hub and `yeoshare` read one list.
 
 The bucket is the only durable fact. Indexes are derived from a listing on every request, so an upload appears on the next page load and never needs an index write.
 
-An item URL serves the stored object's bytes with its own content type, `private, no-store`, and no site chrome. Upload and delete are the same contract `yeoshare` already sends: `PUT` and `DELETE` on `/<section>/<slug>` with `Authorization: Bearer <SHARE_TOKEN>` and the `X-Title`, `X-Project`, and `X-Date` headers.
+`?project=<name>` on Home or a section index narrows the rows to one project. The server reads the query into the `project` Flag, and the chips under the lede are plain links, so a filtered view can be shared and reloaded.
+
+An item URL serves the stored object's bytes with its own content type, `private, no-store`, and no site chrome. Upload and delete are the contract `tools/yeoshare` sends (`--report`, `--wireframe`, or explorations by default): `PUT` and `DELETE` on `/<section>/<slug>` with `Authorization: Bearer <SHARE_TOKEN>` and the `X-Title`, `X-Project`, and `X-Date` headers.
 
 When no `CONTENT` binding exists (a local dev server or a test), `content/hub.ts` reads `apps/web/content/hub/`: an `index.json` listing object keys with their metadata, plus one file per object under its prefix. That folder is gitignored and only ever holds fixtures.
 

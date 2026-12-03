@@ -1,6 +1,6 @@
 # Stored items
 
-A stored item is served at `/explorations/<slug>` or `/reports/<slug>` as the exact bytes kept in the content store, before the page renderer sees the request.
+A stored item is served at `/explorations/<slug>`, `/reports/<slug>`, or `/wireframes/<slug>` as the exact bytes kept in the content store, before the page renderer sees the request.
 
 Covers: route:Entry, share:serve
 
@@ -16,7 +16,7 @@ Code paths: apps/web/src/content/share.ts, apps/web/src/content/hub.ts, apps/web
 
 ## How to get to it (user POV)
 
-- Follow a hub row, or open `/reports/<slug>` and `/explorations/<slug>` directly.
+- Follow a hub row, or open `/reports/<slug>`, `/explorations/<slug>` and `/wireframes/<slug>` directly.
 
 ## Driving it with Playwright
 
@@ -34,5 +34,5 @@ Preconditions:
 
 - The JSON body and the 404 text come from `share.ts`, not from the site shell.
 - A `$` or `/` in a slug is rejected before the store is read, so an invalid slug never leaks whether an object exists.
-- A path that ends at the section, such as `/reports/`, is the section index, not an item with an empty slug. The index journeys in `reports.md` and `explorations.md` drive it.
+- A path that ends at the section, such as `/reports/`, is the section index, not an item with an empty slug. The index journeys in `reports.md`, `explorations.md` and `wireframes.md` drive it.
 - `%FF` is not a decodable byte sequence, so it is the only case here that reaches the `try`/`catch` around `decodeURIComponent` in `entry.server.ts`. Remove that `catch` and this journey fails with a 500.
