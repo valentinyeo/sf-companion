@@ -833,6 +833,22 @@ async function drive(browser, state, width, colorScheme, baseURL) {
         await widget("Claude Code")
           .getByText("+2% · £0.00 in 1h on runners", { exact: true })
           .waitFor();
+        await widget("Claude Code")
+          .getByText("active · £180/mo · Yeo UX", { exact: true })
+          .waitFor();
+        await widget("Codex")
+          .getByText(
+            "downgrading · £200 -> £20/mo · Yeo UX · Down to Pro on 8 Dec",
+            { exact: true }
+          )
+          .waitFor();
+        for (const text of [
+          "Current £570/mo · After changes £200/mo",
+          "Duplicate Ultra",
+          "Cancellation confirmed",
+        ]) {
+          await page.getByText(text, { exact: true }).waitFor();
+        }
         await page.screenshot({
           path: join(proof, `${id}-before.png`),
           fullPage: true,

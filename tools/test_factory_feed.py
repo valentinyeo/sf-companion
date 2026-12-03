@@ -15,6 +15,18 @@ BLANK = ("OPENCODE_HISTORY", "AI_GATEWAY_API_KEY", "GROK_STATE", "DEEPSEEK_API_K
 
 NOW = 1795525000
 
+SUBSCRIPTION = {
+    "effectiveDate": None,
+    "effectiveNote": None,
+    "id": "claude",
+    "monthlyGbp": 180,
+    "name": "Claude Code",
+    "nextMonthlyGbp": None,
+    "payer": "Yeo UX",
+    "plan": "claude",
+    "status": "active",
+}
+
 AGY_SAMPLE = "\n".join((
     "Gemini Models\tWeekly Limit Remaining\t65%\t2026-11-30T20:03:27Z",
     "Gemini Models\tFive Hour Limit Remaining\t100%\t2026-11-25T14:38:33Z",
@@ -114,9 +126,13 @@ class FeedPlanCards(unittest.TestCase):
         self.feed = load_exporter(self.status)
         self.feed.OPENCODE_AUTH_FILES = ()
         self.feed.ROSTER_BIN = self.state / "missing-roster"
+        self.feed.SUBSCRIPTIONS_FILE = self.state / "subscriptions.json"
 
     def limits(self, payload):
         (self.state / "lane-limits.json").write_text(payload)
+
+    def subscriptions(self, payload):
+        (self.state / "subscriptions.json").write_text(json.dumps(payload))
 
     def card(self, plan, metric=None):
         cards = self.feed.usage_part(Advisor(), metric or {}, NOW)["cards"]
@@ -508,6 +524,49 @@ class FeedPlanCards(unittest.TestCase):
         self.assertEqual(by_plan["vercel"]["runnersText"], "1 glm-5.3-flash medium")
         self.assertEqual(by_plan["opencode"]["runnersText"], "1 deepseek-v4.1-flash medium")
         self.assertEqual(by_plan["codex"]["runnersText"], "0 runners")
+
+    def test_usage_part_omits_subscriptions_when_the_host_file_is_absent(self):
+        self.limits("{}")
+        usage = self.feed.usage_part(Advisor(), {}, NOW)
+        self.assertNotIn("subscriptions", usage)
+
+    def test_usage_part_carries_the_host_subscriptions(self):
+        self.limits("{}")
+        self.subscriptions({"subscriptions": [SUBSCRIPTION]})
+        usage = self.feed.usage_part(Advisor(), {}, NOW)
+        self.assertEqual(usage["subscriptions"], [SUBSCRIPTION])
+
+    def test_read_subscriptions_returns_none_for_a_missing_file(self):
+        self.assertIsNone(self.feed.read_subscriptions(self.state / "missing.json"))
+
+    def test_read_subscriptions_rejects_an_entry_that_breaks_the_contract(self):
+        broken = [
+            dict(SUBSCRIPTION, status="paused-forever"),
+            dict(SUBSCRIPTION, plan="retired"),
+            dict(SUBSCRIPTION, monthlyGbp=-1),
+            dict(SUBSCRIPTION, name=""),
+            dict(SUBSCRIPTION, effectiveDate="8 Dec"),
+            dict(SUBSCRIPTION, payer=None),
+            {key: value for key, value in SUBSCRIPTION.items() if key != "payer"},
+        ]
+        for entry in broken:
+            self.subscriptions({"subscriptions": [entry]})
+            self.assertIsNone(self.feed.read_subscriptions(self.state / "subscriptions.json"))
+
+    def test_exporter_contract_accepts_and_rejects_usage_subscriptions(self):
+        feed = {
+            "generatedAt": "2026-11-16T12:00:00Z",
+            "usage": {"cards": [], "burn": {}, "subscriptions": [SUBSCRIPTION, dict(SUBSCRIPTION, plan=None)]},
+            "kpis": {"tiles": [], "notes": [], "shipping": {}},
+        }
+        with patch.object(self.feed.factory_shipping, "validate", return_value=[]):
+            self.assertEqual(self.feed.validate(feed), [])
+            for entry in (dict(SUBSCRIPTION, status="paused-forever"),
+                          dict(SUBSCRIPTION, monthlyGbp="180"),
+                          dict(SUBSCRIPTION, plan="retired")):
+                broken = {**feed, "usage": {**feed["usage"], "subscriptions": [entry]}}
+                problems = self.feed.validate(broken)
+                self.assertTrue(any("usage.subscriptions" in problem for problem in problems), problems)
 
     def test_burn_keeps_only_fixed_1h_window(self):
         self.limits("{}")

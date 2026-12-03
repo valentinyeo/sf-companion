@@ -17,6 +17,30 @@ export const PlanKey = Schema.Literals([
 
 export type PlanKeyValue = typeof PlanKey.Type;
 
+const SubscriptionStatus = Schema.Literals([
+  "active",
+  "downgrading",
+  "cancelling",
+  "cancelled",
+  "paused",
+]);
+
+export type SubscriptionStatusValue = typeof SubscriptionStatus.Type;
+
+const SubscriptionEntry = Schema.Struct({
+  effectiveDate: Schema.NullOr(Schema.NonEmptyString),
+  effectiveNote: Schema.NullOr(Schema.NonEmptyString),
+  id: Schema.NonEmptyString,
+  monthlyGbp: Schema.NullOr(Schema.Number),
+  name: Schema.NonEmptyString,
+  nextMonthlyGbp: Schema.NullOr(Schema.Number),
+  payer: Schema.NonEmptyString,
+  plan: Schema.NullOr(PlanKey),
+  status: SubscriptionStatus,
+});
+
+export type SubscriptionEntryValue = typeof SubscriptionEntry.Type;
+
 const UsagePlan = Schema.Literals([
   "claude",
   "codex",
@@ -183,6 +207,7 @@ export const FactoryFeed = Schema.Struct({
   }),
   usage: Schema.Struct({
     report: Schema.optional(BurnReport),
+    subscriptions: Schema.optional(Schema.Array(SubscriptionEntry)),
     burn: BurnByWindow,
     cards: Schema.Array(UsageCard),
   }),

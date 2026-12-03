@@ -59,6 +59,12 @@ PLAN_ENUM = ("claude", "codex", "opencode", "vercel", "openrouter",
              "antigravity", "commandcode")
 PLAN_NAMES = ("Claude", "Codex", "OpenCode", "Vercel Token Pass", "OpenRouter",
               "Antigravity", "CommandCode")
+PLAN_KEYS = PLAN_ENUM + ("grok", "deepseek", "cursor")
+SUBSCRIPTIONS_FILE = Path(os.environ.get("SF_SUBSCRIPTIONS_FILE") or Path.home() / ".config/sf-companion/subscriptions.json")
+SUBSCRIPTION_STATUS_ENUM = ("active", "downgrading", "cancelling", "cancelled", "paused")
+SUBSCRIPTION_KEYS = ("effectiveDate", "effectiveNote", "id", "monthlyGbp", "name",
+                    "nextMonthlyGbp", "payer", "plan", "status")
+SUBSCRIPTION_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 ROSTER_BIN = Path(os.environ.get("ROSTER_BIN") or Path.home() / ".local/share/house-rules/fleet/roster-live")
 ROSTER_TIMEOUT_SECONDS = 10
 ROSTER_LINE = re.compile(r"^.+ \((?P<id>[^,]+), (?P<harness>claude|codex), .+\)$")
@@ -129,6 +135,47 @@ def read_json(path):
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+def subscription_problem(entry):
+    if not isinstance(entry, dict):
+        return "needs an object"
+    if set(entry) != set(SUBSCRIPTION_KEYS):
+        return "needs exactly " + ", ".join(SUBSCRIPTION_KEYS)
+    for key in ("id", "name", "payer"):
+        if not isinstance(entry.get(key), str) or not entry[key].strip():
+            return f"{key}: needs text"
+    if entry.get("plan") is not None and entry["plan"] not in PLAN_KEYS:
+        return f"plan: needs one of {PLAN_KEYS} or null"
+    if entry.get("status") not in SUBSCRIPTION_STATUS_ENUM:
+        return f"status: needs one of {SUBSCRIPTION_STATUS_ENUM}"
+    for key in ("monthlyGbp", "nextMonthlyGbp"):
+        value = entry.get(key)
+        if value is None:
+            continue
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value) or value < 0:
+            return f"{key}: needs a non-negative number or null"
+    date = entry.get("effectiveDate")
+    if date is not None and (not isinstance(date, str) or SUBSCRIPTION_DATE.match(date) is None):
+        return "effectiveDate: needs YYYY-MM-DD or null"
+    note = entry.get("effectiveNote")
+    if note is not None and (not isinstance(note, str) or not note.strip()):
+        return "effectiveNote: needs text or null"
+    return None
+
+
+def read_subscriptions(path=None):
+    target = SUBSCRIPTIONS_FILE if path is None else Path(path)
+    try:
+        payload = json.loads(target.read_text())
+    except (OSError, ValueError):
+        return None
+    entries = payload.get("subscriptions") if isinstance(payload, dict) else None
+    if not isinstance(entries, list) or not entries:
+        return None
+    if any(subscription_problem(entry) is not None for entry in entries):
+        return None
+    return entries
 
 
 def skip_of(limits, plan, now):
@@ -563,6 +610,7 @@ def load_text(chats, runners):
 
 def usage_part(ub, g, now):
     status = read_status()
+    subscriptions = read_subscriptions()
     sampled_at = number(status.get("ts"))
     fresh = sampled_at is not None and now - sampled_at <= 30 * 60
     opencode_api = opencode_usage_api(now)
@@ -687,7 +735,10 @@ def usage_part(ub, g, now):
                 "pricedPts": number(v.get("priced_pts")),
                 "todayUsd": number(opencode_history[1]) if opencode_history and card["plan"] == "opencode" else None,
             }
-    return {"cards": cards, "burn": burn}
+    usage = {"cards": cards, "burn": burn}
+    if subscriptions:
+        usage["subscriptions"] = subscriptions
+    return usage
 
 
 def build(ub, sv, rv, g, now):
@@ -726,12 +777,21 @@ def validate(feed):
     ok(set(feed) == {"generatedAt", "usage", "kpis"}, "feed: needs exactly generatedAt, usage, kpis")
     ok(is_iso(feed.get("generatedAt")), "generatedAt: needs an ISO 8601 UTC string")
     usage, kpis = feed.get("usage"), feed.get("kpis")
-    ok(isinstance(usage, dict) and set(usage) in ({"cards", "burn"}, {"cards", "burn", "report"}), "usage: needs exactly cards and burn")
+    ok(isinstance(usage, dict) and set(usage) in ({"cards", "burn"}, {"cards", "burn", "report"},
+                                                  {"cards", "burn", "subscriptions"},
+                                                  {"cards", "burn", "report", "subscriptions"}),
+       "usage: needs cards and burn, with optional report and subscriptions")
     ok(isinstance(kpis, dict) and set(kpis) == {"tiles", "notes", "shipping"}, "kpis: needs exactly tiles, notes and shipping")
     if bad:
         return bad
     if "report" in usage:
         bad.extend(factory_burn.validate(usage["report"]))
+    if "subscriptions" in usage:
+        subscriptions = usage["subscriptions"]
+        ok(isinstance(subscriptions, list) and bool(subscriptions), "usage.subscriptions: needs a non-empty array")
+        for i, entry in enumerate(subscriptions if isinstance(subscriptions, list) else []):
+            problem = subscription_problem(entry)
+            ok(problem is None, f"usage.subscriptions[{i}]: {problem}")
     cards = usage["cards"]
     ok(isinstance(cards, list), "usage.cards: needs an array")
     for i, card in enumerate(cards if isinstance(cards, list) else []):

@@ -7,6 +7,8 @@ import type { AppModel } from "../client/app/model.js";
 import type {
   BurnByWindowValue,
   FactoryFeedValue,
+  SubscriptionEntryValue,
+  SubscriptionStatusValue,
   ToneValue,
   UsageCardValue,
   WindowReadingValue,
@@ -127,6 +129,167 @@ const burnLine = (card: UsageCardValue, burn: BurnByWindowValue): string => {
   return `${body === "" ? "" : `${body} `}in ${BURN_WINDOW}${runners}${today}`;
 };
 
+const subscriptionOf = (
+  feed: FactoryFeedValue,
+  plan: UsageCardValue["plan"]
+): SubscriptionEntryValue | null =>
+  (feed.usage.subscriptions ?? []).find((entry) => entry.plan === plan) ?? null;
+
+const statusTone = (status: SubscriptionStatusValue): "ok" | "warm" =>
+  status === "downgrading" || status === "cancelling" ? "warm" : "ok";
+
+const pounds = (value: number): string => `£${trimmed(value)}`;
+
+const subscriptionCost = (entry: SubscriptionEntryValue): string => {
+  if (entry.monthlyGbp === null) {
+    return "";
+  }
+
+  const current = pounds(entry.monthlyGbp);
+
+  return entry.nextMonthlyGbp === null ||
+    entry.nextMonthlyGbp === entry.monthlyGbp
+    ? `${current}/mo`
+    : `${current} -> ${pounds(entry.nextMonthlyGbp)}/mo`;
+};
+
+const subscriptionNote = (entry: SubscriptionEntryValue): string =>
+  (entry.status === "downgrading" || entry.status === "cancelling") &&
+  entry.effectiveNote !== null
+    ? entry.effectiveNote
+    : "";
+
+const afterMonthly = (entry: SubscriptionEntryValue): number =>
+  entry.nextMonthlyGbp ??
+  (entry.status === "cancelling" || entry.status === "cancelled"
+    ? 0
+    : (entry.monthlyGbp ?? 0));
+
+const subscriptionLine = (
+  card: UsageCardValue,
+  feed: FactoryFeedValue,
+  h: HtmlBuilder<AppMessage>
+): Html | null => {
+  const entry = subscriptionOf(feed, card.plan);
+
+  if (entry === null) {
+    return null;
+  }
+
+  const detail = [subscriptionCost(entry), entry.payer, subscriptionNote(entry)]
+    .filter((part) => part !== "")
+    .join(" · ");
+
+  const status = cue(statusTone(entry.status), entry.status, h);
+
+  return h.p(
+    [h.Class(classes(factoryStyles.small))],
+    detail === "" ? [status] : [status, ` · ${detail}`]
+  );
+};
+
+const subscriptionTable = (
+  subscriptions: readonly SubscriptionEntryValue[],
+  h: HtmlBuilder<AppMessage>
+): Html => {
+  const head = (label: string): Html =>
+    h.th([h.Scope("col"), h.Class(classes(factoryStyles.chartCell))], [label]);
+
+  return h.div(
+    [
+      h.Role("region"),
+      h.AriaLabel("Subscriptions table"),
+      h.Tabindex(0),
+      h.Class(classes(factoryStyles.chartScroll)),
+    ],
+    [
+      h.table(
+        [h.Class(classes(factoryStyles.chartTable))],
+        [
+          h.thead(
+            [h.Class(classes(factoryStyles.chartHead))],
+            [
+              h.tr(
+                [h.Class(classes(factoryStyles.chartRow))],
+                ["Plan", "State", "Cost", "Billed to", "Change or renewal"].map(
+                  head
+                )
+              ),
+            ]
+          ),
+          h.tbody(
+            [h.Class(classes(factoryStyles.chartBody))],
+            subscriptions.map((entry) => {
+              const cost = subscriptionCost(entry);
+
+              return h.tr(
+                [h.Key(entry.id), h.Class(classes(factoryStyles.chartRow))],
+                [
+                  h.th(
+                    [h.Scope("row"), h.Class(classes(factoryStyles.chartCell))],
+                    [entry.name]
+                  ),
+                  h.td(
+                    [h.Class(classes(factoryStyles.chartCell))],
+                    [cue(statusTone(entry.status), entry.status, h)]
+                  ),
+                  h.td(
+                    [h.Class(classes(factoryStyles.chartCell))],
+                    [cost === "" ? "–" : cost]
+                  ),
+                  h.td(
+                    [h.Class(classes(factoryStyles.chartCell))],
+                    [entry.payer]
+                  ),
+                  h.td(
+                    [h.Class(classes(factoryStyles.chartCell))],
+                    [entry.effectiveNote ?? entry.effectiveDate ?? "–"]
+                  ),
+                ]
+              );
+            })
+          ),
+        ]
+      ),
+    ]
+  );
+};
+
+const subscriptionsSection = (
+  feed: FactoryFeedValue,
+  h: HtmlBuilder<AppMessage>
+): readonly Html[] => {
+  const subscriptions = feed.usage.subscriptions ?? [];
+
+  if (subscriptions.length === 0) {
+    return [];
+  }
+
+  const current = subscriptions.reduce(
+    (sum, entry) => sum + (entry.monthlyGbp ?? 0),
+    0
+  );
+
+  const after = subscriptions.reduce(
+    (sum, entry) => sum + afterMonthly(entry),
+    0
+  );
+
+  return [
+    h.section(
+      [h.Class(classes(factoryStyles.section))],
+      [
+        h.h2([], ["Subscriptions"]),
+        h.p(
+          [h.Class(classes(factoryStyles.small))],
+          [`Current ${pounds(current)}/mo · After changes ${pounds(after)}/mo`]
+        ),
+        subscriptionTable(subscriptions, h),
+      ]
+    ),
+  ];
+};
+
 const paceLine = (
   card: UsageCardValue,
   h: HtmlBuilder<AppMessage>
@@ -213,7 +376,7 @@ const updatedLine = (
 
 const usageCard = (
   card: UsageCardValue,
-  burn: BurnByWindowValue,
+  feed: FactoryFeedValue,
   h: HtmlBuilder<AppMessage>
 ): Html => {
   const reset = resetLine(card);
@@ -221,6 +384,7 @@ const usageCard = (
   const pace = paceLine(card, h);
   const skip = skipLine(card);
   const details = windowsDetails(card.windows, h);
+  const subscription = subscriptionLine(card, feed, h);
 
   return h.li(
     [h.Key(card.plan), h.Class(classes(factoryStyles.card))],
@@ -248,6 +412,7 @@ const usageCard = (
             : [h.p([h.Class(classes(factoryStyles.reset))], [reset])]),
         ]
       ),
+      ...(subscription === null ? [] : [subscription]),
       h.p(
         [h.Class(classes(factoryStyles.bigValue, toneStyle(card.tone)))],
         [summary]
@@ -259,7 +424,10 @@ const usageCard = (
       ...(card.note === null
         ? []
         : [h.p([h.Class(classes(factoryStyles.small))], [card.note])]),
-      h.p([h.Class(classes(factoryStyles.small))], [burnLine(card, burn)]),
+      h.p(
+        [h.Class(classes(factoryStyles.small))],
+        [burnLine(card, feed.usage.burn)]
+      ),
       ...(details === null ? [] : [details]),
       h.p([h.Class(classes(factoryStyles.loadLine))], [card.loadText]),
       h.p([h.Class(classes(factoryStyles.small))], [card.runnersText]),
@@ -276,7 +444,7 @@ const usageCards = (
     : [
         h.ul(
           [h.Class(classes(factoryStyles.cards))],
-          feed.usage.cards.map((card) => usageCard(card, feed.usage.burn, h))
+          feed.usage.cards.map((card) => usageCard(card, feed, h))
         ),
       ];
 
@@ -301,6 +469,7 @@ export const usageView = (
           [h.Class(classes(factoryStyles.section))],
           usageCards(feed, h)
         ),
+        ...subscriptionsSection(feed, h),
       ];
     },
   });

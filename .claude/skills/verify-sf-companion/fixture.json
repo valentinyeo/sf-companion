@@ -2424,6 +2424,41 @@
         "windows": []
       }
     ],
+    "subscriptions": [
+      {
+        "effectiveDate": null,
+        "effectiveNote": null,
+        "id": "claude",
+        "monthlyGbp": 180,
+        "name": "Claude Code",
+        "nextMonthlyGbp": null,
+        "payer": "Yeo UX",
+        "plan": "claude",
+        "status": "active"
+      },
+      {
+        "effectiveDate": null,
+        "effectiveNote": "Down to Pro on 8 Dec",
+        "id": "codex",
+        "monthlyGbp": 200,
+        "name": "Codex",
+        "nextMonthlyGbp": 20,
+        "payer": "Yeo UX",
+        "plan": "codex",
+        "status": "downgrading"
+      },
+      {
+        "effectiveDate": "2026-12-30",
+        "effectiveNote": "Cancellation confirmed",
+        "id": "duplicate-ultra",
+        "monthlyGbp": 190,
+        "name": "Duplicate Ultra",
+        "nextMonthlyGbp": 0,
+        "payer": "Yeo UX",
+        "plan": null,
+        "status": "cancelling"
+      }
+    ],
     "report": {
       "generatedAt": "2026-11-15T00:41:07Z",
       "rows": [
