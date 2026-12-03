@@ -1,12 +1,17 @@
 import { Schema } from "effect";
 
-export const Section = Schema.Literals(["explorations", "reports"]);
+export const Section = Schema.Literals([
+  "explorations",
+  "reports",
+  "wireframes",
+]);
 
 export type SectionValue = typeof Section.Type;
 
 export const SECTION_PREFIX: Readonly<Record<SectionValue, string>> = {
   explorations: "x/",
   reports: "r/",
+  wireframes: "w/",
 };
 
 export const Item = Schema.Struct({
@@ -50,6 +55,17 @@ export const itemsIn = (
   items: readonly ItemValue[],
   section: SectionValue
 ): readonly ItemValue[] => items.filter((item) => item.section === section);
+
+export const projectsOf = (items: readonly ItemValue[]): readonly string[] =>
+  [...new Set(items.map((item) => item.project))]
+    .filter((project) => project !== "")
+    .toSorted((left, right) => left.localeCompare(right));
+
+export const itemsForProject = (
+  items: readonly ItemValue[],
+  project: string
+): readonly ItemValue[] =>
+  project === "" ? items : items.filter((item) => item.project === project);
 
 export const sortListed = (
   listed: readonly { readonly item: ItemValue; readonly uploaded: string }[]

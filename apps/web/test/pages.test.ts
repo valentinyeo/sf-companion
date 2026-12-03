@@ -11,7 +11,14 @@ import {
 import { initialModel } from "../src/client/app/model.js";
 import { update } from "../src/client/app/update.js";
 import { contentTypeOf, isValidSlug } from "../src/content/hub.js";
-import { Item, itemOf, itemsIn, titleFromSlug } from "../src/content/item.js";
+import {
+  Item,
+  itemOf,
+  itemsForProject,
+  itemsIn,
+  projectsOf,
+  titleFromSlug,
+} from "../src/content/item.js";
 import type { ItemValue } from "../src/content/item.js";
 import { view } from "../src/features/page.js";
 import { SiteRoute } from "../src/features/route.js";
@@ -41,7 +48,19 @@ const exploration = itemOf(
   "2026-11-08T09:00:00.000Z"
 );
 
-const listed: readonly ItemValue[] = [financeReport, quoteReport, exploration];
+const wireframe = itemOf(
+  "wireframes",
+  "3b9c2e71-checkout-flow.html",
+  { date: "2026-12-01", project: "finance", title: "Checkout flow draft" },
+  "2026-12-01T09:00:00.000Z"
+);
+
+const listed: readonly ItemValue[] = [
+  financeReport,
+  quoteReport,
+  exploration,
+  wireframe,
+];
 
 describe("hub pages", () => {
   it.effect("lists every kept report on its own index", () =>
@@ -146,6 +165,209 @@ describe("hub pages", () => {
     })
   );
 
+  it.effect("lists wireframes on their own index and nothing else", () =>
+    Effect.sync(() => {
+      scene(
+        { update, view },
+        given(
+          initialModel(
+            { items: listed, route: SiteRoute.List({ section: "wireframes" }) },
+            Option.none()
+          )
+        ),
+        expectElement(role("heading", { name: "Wireframes" })).toExist(),
+        expectElement(text("1 items.", { exact: false })).toExist(),
+        expectElement(role("link", { name: "Checkout flow draft" })).toExist(),
+        expectElement(
+          role("link", { name: "Finance triage 2026-11-19" })
+        ).not.toExist(),
+        expectElement(role("link", { name: "Shipping" })).not.toExist()
+      );
+    })
+  );
+
+  it.effect("keeps wireframes off the reports and explorations indexes", () =>
+    Effect.sync(() => {
+      scene(
+        { update, view },
+        given(
+          initialModel(
+            { items: listed, route: SiteRoute.List({ section: "reports" }) },
+            Option.none()
+          )
+        ),
+        expectElement(
+          role("link", { name: "Checkout flow draft" })
+        ).not.toExist()
+      );
+      scene(
+        { update, view },
+        given(
+          initialModel(
+            {
+              items: listed,
+              route: SiteRoute.List({ section: "explorations" }),
+            },
+            Option.none()
+          )
+        ),
+        expectElement(
+          role("link", { name: "Checkout flow draft" })
+        ).not.toExist()
+      );
+    })
+  );
+
+  it.effect("says so when the wireframes index holds nothing", () =>
+    Effect.sync(() => {
+      scene(
+        { update, view },
+        given(
+          initialModel(
+            { items: [], route: SiteRoute.List({ section: "wireframes" }) },
+            Option.none()
+          )
+        ),
+        expectElement(text("No wireframes yet.")).toExist(),
+        expectElement(text("0 items.", { exact: false })).toExist()
+      );
+    })
+  );
+
+  it.effect("shows wireframes beside the other sections on the home page", () =>
+    Effect.sync(() => {
+      scene(
+        { update, view },
+        given(
+          initialModel(
+            { items: listed, route: SiteRoute.Home() },
+            Option.none()
+          )
+        ),
+        expectElement(role("heading", { name: "Wireframes" })).toExist(),
+        expectElement(role("link", { name: "Checkout flow draft" })).toExist(),
+        expectElement(role("heading", { name: "Chats" })).toExist()
+      );
+    })
+  );
+
+  it.effect("groups the library and ops links and marks the open one", () =>
+    Effect.sync(() => {
+      scene(
+        { update, view },
+        given(
+          initialModel(
+            { items: [], route: SiteRoute.List({ section: "wireframes" }) },
+            Option.none()
+          )
+        ),
+        expectElement(
+          role("link", { current: "page", name: "Wireframes" })
+        ).toExist(),
+        expectElement(
+          role("link", { current: "page", name: "Reports" })
+        ).not.toExist(),
+        expectElement(role("link", { name: "Explorations" })).toExist(),
+        expectElement(role("link", { name: "Chats" })).toExist()
+      );
+      scene(
+        { update, view },
+        given(
+          initialModel({ items: [], route: SiteRoute.Burn() }, Option.none())
+        ),
+        expectElement(
+          role("link", { current: "page", name: "Usage" })
+        ).toExist()
+      );
+      scene(
+        { update, view },
+        given(
+          initialModel({ items: [], route: SiteRoute.Home() }, Option.none())
+        ),
+        expectElement(
+          role("link", { current: "page", name: "Factory" })
+        ).not.toExist()
+      );
+    })
+  );
+
+  it.effect("filters the home page to the chosen project", () =>
+    Effect.sync(() => {
+      scene(
+        { update, view },
+        given(
+          initialModel(
+            { items: listed, project: "finance", route: SiteRoute.Home() },
+            Option.none()
+          )
+        ),
+        expectElement(role("navigation", { name: "Project filter" })).toExist(),
+        expectElement(
+          role("link", { current: "page", name: "finance 2" })
+        ).toExist(),
+        expectElement(role("link", { name: "clickshades 1" })).toExist(),
+        expectElement(role("link", { name: "All projects" })).toExist(),
+        expectElement(
+          role("link", { name: "Finance triage 2026-11-19" })
+        ).toExist(),
+        expectElement(role("link", { name: "Checkout flow draft" })).toExist(),
+        expectElement(
+          role("link", { name: "Matt rebrand quote" })
+        ).not.toExist(),
+        expectElement(role("link", { name: "Shipping" })).not.toExist()
+      );
+    })
+  );
+
+  it.effect("filters a section index to the chosen project", () =>
+    Effect.sync(() => {
+      scene(
+        { update, view },
+        given(
+          initialModel(
+            {
+              items: listed,
+              project: "clickshades",
+              route: SiteRoute.List({ section: "reports" }),
+            },
+            Option.none()
+          )
+        ),
+        expectElement(
+          text("1 items in clickshades.", { exact: false })
+        ).toExist(),
+        expectElement(role("link", { name: "Matt rebrand quote" })).toExist(),
+        expectElement(
+          role("link", { name: "Finance triage 2026-11-19" })
+        ).not.toExist(),
+        expectElement(
+          role("link", { current: "page", name: "clickshades 1" })
+        ).toExist(),
+        expectElement(role("link", { name: "finance 1" })).toExist()
+      );
+    })
+  );
+
+  it.effect("hides the project filter when no item names a project", () =>
+    Effect.sync(() => {
+      scene(
+        { update, view },
+        given(
+          initialModel(
+            {
+              items: listed,
+              route: SiteRoute.List({ section: "explorations" }),
+            },
+            Option.none()
+          )
+        ),
+        expectElement(
+          role("navigation", { name: "Project filter" })
+        ).not.toExist()
+      );
+    })
+  );
+
   it.effect("names an item from its slug when metadata has no title", () =>
     Effect.sync(() => {
       expect(titleFromSlug("7a7420f9-finance-triage-2026-11-19.html")).toBe(
@@ -153,6 +375,12 @@ describe("hub pages", () => {
       );
       expect(itemsIn(listed, "reports").length).toBe(2);
       expect(financeReport.project).toBe("finance");
+      expect(projectsOf(listed)).toEqual(["clickshades", "finance"]);
+      expect(itemsForProject(listed, "")).toEqual(listed);
+      expect(itemsForProject(listed, "finance")).toEqual([
+        financeReport,
+        wireframe,
+      ]);
     })
   );
 

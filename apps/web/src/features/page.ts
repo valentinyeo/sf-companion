@@ -4,7 +4,12 @@ import type { Document, Html, HtmlBuilder } from "foldkit/html";
 
 import type { AppMessage } from "../client/app/message.js";
 import type { AppModel } from "../client/app/model.js";
-import { itemsIn, titleFromSlug } from "../content/item.js";
+import {
+  itemsForProject,
+  itemsIn,
+  projectsOf,
+  titleFromSlug,
+} from "../content/item.js";
 import type { ItemValue, SectionValue } from "../content/item.js";
 import { burnView } from "./burn.js";
 import { chatsView } from "./chats.js";
@@ -43,25 +48,101 @@ const SECTION_TEXT: Readonly<
     empty: "No reports yet.",
     name: "Reports",
   },
+  wireframes: {
+    blurb: "Quick HTML drafts, layouts and clickable wireframes, newest first.",
+    empty: "No wireframes yet.",
+    name: "Wireframes",
+  },
 };
+
+const LIBRARY: readonly SectionValue[] = [
+  "explorations",
+  "reports",
+  "wireframes",
+];
+
+type NavTarget = SectionValue | "chats" | "factory" | "none" | "usage";
+
+interface OpsLink {
+  readonly href: string;
+  readonly name: string;
+  readonly target: NavTarget;
+}
+
+const OPS_LINKS: readonly OpsLink[] = [
+  { href: factoryRouter(), name: "Factory", target: "factory" },
+  { href: usageRouter(), name: "Usage", target: "usage" },
+  { href: chatsRouter(), name: "Chats", target: "chats" },
+];
 
 const className = (...styles: readonly stylex.StyleXStyles[]) =>
   stylex.props(...styles).className ?? "";
 
-const sectionLinks = (h: HtmlBuilder<AppMessage>): readonly Html[] => [
-  h.li([], [h.a([h.Href(listPath("explorations"))], ["Explorations"])]),
-  h.li([], [h.a([h.Href(listPath("reports"))], ["Reports"])]),
-  h.li([], [h.a([h.Href(factoryRouter())], ["Factory"])]),
-  h.li([], [h.a([h.Href(usageRouter())], ["Usage"])]),
-  h.li([], [h.a([h.Href(chatsRouter())], ["Chats"])]),
-];
+const navTargetOf = (route: SiteRouteValue): NavTarget =>
+  SiteRoute.match(route, {
+    Burn: (): NavTarget => "usage",
+    Chats: (): NavTarget => "chats",
+    Entry: ({ section }): NavTarget => section,
+    Factory: (): NavTarget => "factory",
+    Home: (): NavTarget => "none",
+    List: ({ section }): NavTarget => section,
+    NotFound: (): NavTarget => "none",
+    Usage: (): NavTarget => "usage",
+  });
+
+const navLink = (
+  name: string,
+  href: string,
+  current: boolean,
+  h: HtmlBuilder<AppMessage>
+): Html =>
+  h.li(
+    [],
+    [
+      h.a(
+        current
+          ? [
+              h.Href(href),
+              h.AriaCurrent("page"),
+              h.Class(className(hubStyles.current)),
+            ]
+          : [h.Href(href)],
+        [name]
+      ),
+    ]
+  );
+
+const libraryLinks = (active: NavTarget, h: HtmlBuilder<AppMessage>): Html =>
+  h.ul(
+    [],
+    LIBRARY.map((section) =>
+      navLink(
+        SECTION_TEXT[section].name,
+        listPath(section),
+        active === section,
+        h
+      )
+    )
+  );
+
+const opsLinks = (active: NavTarget, h: HtmlBuilder<AppMessage>): Html =>
+  h.ul(
+    [h.Class(className(hubStyles.ops))],
+    OPS_LINKS.map((link) =>
+      navLink(link.name, link.href, active === link.target, h)
+    )
+  );
 
 const layoutName = (wide: boolean): string => (wide ? "wide" : "bounded");
 
 const layoutStyle = (wide: boolean): stylex.StyleXStyles =>
   wide ? readerStyles.wide : readerStyles.bounded;
 
-const siteHeader = (wide: boolean, h: HtmlBuilder<AppMessage>): Html =>
+const siteHeader = (
+  route: SiteRouteValue,
+  wide: boolean,
+  h: HtmlBuilder<AppMessage>
+): Html =>
   h.header(
     [
       h.DataAttribute("layout", layoutName(wide)),
@@ -75,7 +156,13 @@ const siteHeader = (wide: boolean, h: HtmlBuilder<AppMessage>): Html =>
             [h.Class("brand"), h.Href(homeRouter())],
             [h.strong([], [SITE_NAME])]
           ),
-          h.div([h.Class("site-links")], [h.ul([], sectionLinks(h))]),
+          h.div(
+            [h.Class("site-links")],
+            [
+              libraryLinks(navTargetOf(route), h),
+              opsLinks(navTargetOf(route), h),
+            ]
+          ),
         ]
       ),
     ]
@@ -111,16 +198,76 @@ const itemRow = (item: ItemValue, h: HtmlBuilder<AppMessage>): Html =>
 const emptyLine = (section: SectionValue, h: HtmlBuilder<AppMessage>): Html =>
   h.p([h.Class(className(hubStyles.empty))], [SECTION_TEXT[section].empty]);
 
+const withProject = (path: string, project: string): string =>
+  project === "" ? path : `${path}?project=${encodeURIComponent(project)}`;
+
+const projectChip = (
+  name: string,
+  href: string,
+  current: boolean,
+  h: HtmlBuilder<AppMessage>
+): Html =>
+  h.li(
+    [],
+    [
+      h.a(
+        current
+          ? [
+              h.Href(href),
+              h.AriaCurrent("page"),
+              h.Class(className(hubStyles.chip, hubStyles.chipCurrent)),
+            ]
+          : [h.Href(href), h.Class(className(hubStyles.chip))],
+        [name]
+      ),
+    ]
+  );
+
+const projectFilter = (
+  path: string,
+  items: readonly ItemValue[],
+  model: AppModel,
+  h: HtmlBuilder<AppMessage>
+): readonly Html[] =>
+  Array.match(projectsOf(items), {
+    onEmpty: () => [],
+    onNonEmpty: (projects) => [
+      h.nav(
+        [h.AriaLabel("Project filter")],
+        [
+          h.ul(
+            [h.Class(className(hubStyles.chips))],
+            [
+              projectChip("All projects", path, model.project === "", h),
+              ...projects.map((project) =>
+                projectChip(
+                  `${project} ${itemsForProject(items, project).length}`,
+                  withProject(path, project),
+                  model.project === project,
+                  h
+                )
+              ),
+            ]
+          ),
+        ]
+      ),
+    ],
+  });
+
 const sectionHeading = (
   section: SectionValue,
   items: readonly ItemValue[],
+  project: string,
   h: HtmlBuilder<AppMessage>
 ): Html =>
   h.div(
     [h.Class(className(hubStyles.heading))],
     [
       h.h2([], [SECTION_TEXT[section].name]),
-      h.a([h.Href(listPath(section))], [`All ${items.length}`]),
+      h.a(
+        [h.Href(withProject(listPath(section), project))],
+        [`All ${items.length}`]
+      ),
     ]
   );
 
@@ -129,12 +276,12 @@ const homeSection = (
   model: AppModel,
   h: HtmlBuilder<AppMessage>
 ): Html => {
-  const present = itemsIn(model.items, section);
+  const present = itemsForProject(itemsIn(model.items, section), model.project);
 
   return h.section(
     [h.Class(className(hubStyles.section))],
     [
-      sectionHeading(section, present, h),
+      sectionHeading(section, present, model.project, h),
       Array.match(present, {
         onEmpty: () => emptyLine(section, h),
         onNonEmpty: (listed) =>
@@ -152,9 +299,14 @@ const homeView = (
   h: HtmlBuilder<AppMessage>
 ): readonly Html[] => [
   h.h1([], [SITE_NAME]),
-  h.p([], ["Working notes and finished reports from the Software Factory."]),
-  homeSection("explorations", model, h),
-  homeSection("reports", model, h),
+  h.p(
+    [],
+    [
+      "Explorations, reports, quick HTML drafts, and wireframes across repos, plus Software Factory ops.",
+    ]
+  ),
+  ...projectFilter(homeRouter(), model.items, model, h),
+  ...LIBRARY.map((section) => homeSection(section, model, h)),
   h.section(
     [h.Class(className(hubStyles.section))],
     [
@@ -201,14 +353,17 @@ const listView = (
   model: AppModel,
   h: HtmlBuilder<AppMessage>
 ): readonly Html[] => {
-  const present = itemsIn(model.items, section);
+  const inSection = itemsIn(model.items, section);
+  const present = itemsForProject(inSection, model.project);
+  const scope = model.project === "" ? "" : ` in ${model.project}`;
 
   return [
     h.h1([], [SECTION_TEXT[section].name]),
     h.p(
       [h.Class(className(hubStyles.lede))],
-      [`${present.length} items. ${SECTION_TEXT[section].blurb}`]
+      [`${present.length} items${scope}. ${SECTION_TEXT[section].blurb}`]
     ),
+    ...projectFilter(listPath(section), inSection, model, h),
     Array.match(present, {
       onEmpty: () => emptyLine(section, h),
       onNonEmpty: (listed) =>
@@ -260,7 +415,7 @@ export const view = (model: AppModel, h: HtmlBuilder<AppMessage>): Document => {
     body: h.div(
       [h.Class(className(readerStyles.shell))],
       [
-        siteHeader(wide, h),
+        siteHeader(model.route, wide, h),
         h.main(
           [
             h.DataAttribute("layout", layoutName(wide)),

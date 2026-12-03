@@ -22,16 +22,10 @@ if (shareToken === undefined || shareToken === "") {
   );
 }
 
-const hubRoutes = [
-  "yeoux.net/",
-  "yeoux.net/explorations*",
-  "yeoux.net/reports*",
-  "yeoux.net/factory*",
-  "yeoux.net/chats*",
-  "yeoux.net/usage*",
-
-  "yeoux.net/assets/*",
-].map((pattern) => ({ pattern, zoneName: "yeoux.net" }));
+const hubRoutes = ["yeoux.net/*"].map((pattern) => ({
+  pattern,
+  zoneName: "yeoux.net",
+}));
 
 const content = Cloudflare.R2.Bucket.lookup({ name: "yeoux-site-content" });
 

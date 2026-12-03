@@ -68,3 +68,16 @@ systemctl --user daemon-reload && systemctl --user enable --now sf-companion-cha
 ```
 
 The timer runs every five minutes, so the page's data age stays under ten. `tools/test_collect_chats.py` holds the collector's redaction and ordering tests; CI runs it.
+
+# yeoshare
+
+`tools/yeoshare` publishes a file to the yeoux.net hub and prints its URL. yeoux.net is the default place for every repo and agent to put explorations, reports, quick HTML drafts, and wireframes; Hypertask and repos with their own client portal (such as crolab.org) keep theirs.
+
+```sh
+tools/yeoshare page.html                     # https://yeoux.net/explorations/<slug>
+tools/yeoshare --report status.html          # https://yeoux.net/reports/<slug>
+tools/yeoshare --wireframe draft.html        # https://yeoux.net/wireframes/<slug>
+tools/yeoshare --delete https://yeoux.net/wireframes/<slug>
+```
+
+`--project`, `--title` and `--date` set the row's metadata; the project defaults to the file's git repo name, which is what `https://yeoux.net/?project=<name>` filters on. The slug is the first eight hex digits of the SHA-256 of the file's real path plus its cleaned name, the same as the retired yeoux-site script, so publishing the same file again updates it in place. Keys come from `yeo-key` at run time. It needs Node 22.18 or later and nothing else. `tools/test_yeoshare.py` covers it in CI.

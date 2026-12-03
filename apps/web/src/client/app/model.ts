@@ -11,6 +11,7 @@ export const Flags = Schema.Struct({
   chats: Schema.optionalKey(Schema.NullOr(ChatsSnapshot)),
   items: Schema.Array(Item),
   nowMs: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+  project: Schema.optionalKey(Schema.String),
   route: SiteRoute,
 });
 
@@ -23,6 +24,7 @@ export const Model = Schema.Struct({
   items: Schema.Array(Item),
   kpiWindow: WindowKey,
   nowMs: Schema.Option(Schema.Number),
+  project: Schema.String,
   route: SiteRoute,
 });
 
@@ -38,5 +40,6 @@ export const initialModel = (
   items: [...flags.items],
   kpiWindow: "1h",
   nowMs: Option.fromNullishOr(flags.nowMs),
+  project: flags.project ?? "",
   route: flags.route,
 });

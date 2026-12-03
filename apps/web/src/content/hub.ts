@@ -22,7 +22,7 @@ const CONTENT_TYPES = new Map<string, string>([
 
 const SLUG_PATTERN = /^[A-Za-z0-9._-]{1,120}$/u;
 
-const SECTIONS = ["explorations", "reports"] as const;
+const SECTIONS = ["explorations", "reports", "wireframes"] as const;
 
 const LOCAL_HUB = new URL("../../content/hub/", import.meta.url);
 

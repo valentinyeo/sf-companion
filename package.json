@@ -2,7 +2,7 @@
   "name": "sf-companion",
   "version": "0.1.0",
   "private": true,
-  "description": "The Software Factory companion site: explorations and reports on Foldkit, Effect, Alchemy, and StyleX.",
+  "description": "The Software Factory companion site: explorations, reports, and wireframes on Foldkit, Effect, Alchemy, and StyleX.",
   "license": "MIT",
   "type": "module",
   "scripts": {

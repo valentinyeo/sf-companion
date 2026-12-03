@@ -35,7 +35,11 @@ export { renderDocument } from "foldkit/experimental/server";
 
 export const prerenderPaths = [factoryRouter(), usageRouter(), burnRouter()];
 
-const SECTIONS: readonly SectionValue[] = ["explorations", "reports"];
+const SECTIONS: readonly SectionValue[] = [
+  "explorations",
+  "reports",
+  "wireframes",
+];
 
 interface ItemTarget {
   readonly section: SectionValue;
@@ -130,7 +134,8 @@ const renderRoute = Effect.fn("site.renderRoute")(function* renderRoute(
   request: Request
 ) {
   const method = request.method.toUpperCase();
-  const target = itemTarget(new URL(request.url));
+  const url = new URL(request.url);
+  const target = itemTarget(url);
 
   if (Option.isSome(target)) {
     return Responded(yield* answerItem(request, target.value));
@@ -153,6 +158,7 @@ const renderRoute = Effect.fn("site.renderRoute")(function* renderRoute(
     : null;
 
   const fetchedAt = yield* Clock.currentTimeMillis;
+  const project = (url.searchParams.get("project") ?? "").trim().toLowerCase();
 
   const application = yield* renderToString(
     {
@@ -162,7 +168,7 @@ const renderRoute = Effect.fn("site.renderRoute")(function* renderRoute(
       }),
       view,
     },
-    { flags: { chats, items, nowMs: fetchedAt, route } }
+    { flags: { chats, items, nowMs: fetchedAt, project, route } }
   );
 
   return SiteRoute.guards.NotFound(route)
