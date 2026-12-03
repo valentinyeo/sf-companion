@@ -113,6 +113,53 @@ const usageFeed = {
   },
 };
 
+const subscriptionFixture = [
+  {
+    effectiveDate: null,
+    effectiveNote: null,
+    id: "claude",
+    monthlyGbp: 180,
+    name: "Claude Code",
+    nextMonthlyGbp: null,
+    payer: "Yeo UX",
+    plan: "claude",
+    status: "active",
+  },
+  {
+    effectiveDate: null,
+    effectiveNote: "Down to Pro on 8 Dec",
+    id: "opencode",
+    monthlyGbp: 200,
+    name: "OpenCode",
+    nextMonthlyGbp: 20,
+    payer: "Yeo UX",
+    plan: "opencode",
+    status: "downgrading",
+  },
+  {
+    effectiveDate: null,
+    effectiveNote: "Ends 30 Dec",
+    id: "vercel",
+    monthlyGbp: 190,
+    name: "Vercel Token Pass",
+    nextMonthlyGbp: 0,
+    payer: "Yeo UX",
+    plan: "vercel",
+    status: "cancelling",
+  },
+  {
+    effectiveDate: "2026-12-30",
+    effectiveNote: null,
+    id: "duplicate-ultra",
+    monthlyGbp: 190,
+    name: "Duplicate Ultra",
+    nextMonthlyGbp: null,
+    payer: "Yeo UX",
+    plan: null,
+    status: "cancelled",
+  },
+];
+
 describe("usage page", () => {
   it.effect(
     "shows one card per plan with fixed 1h burn, load, live runners, and no window picker",
@@ -152,6 +199,69 @@ describe("usage page", () => {
           expectElement(text(/^Updated /u)).not.toExist(),
           expectElement(text("Weekly 67%")).toExist(),
           expectElement(text("29 / day · 87 / week")).not.toExist()
+        );
+      })
+  );
+
+  it.effect(
+    "shows a subscription state on matching cards and one subscriptions overview",
+    () =>
+      Effect.gen(function* showSubscriptions() {
+        const feed = yield* decodeFeed(
+          fixturePath,
+          JSON.stringify({
+            ...usageFeed,
+            usage: { ...usageFeed.usage, subscriptions: subscriptionFixture },
+          })
+        );
+
+        scene(
+          { update, view },
+          given(
+            initialModel(
+              { items: [], route: SiteRoute.Usage() },
+              Option.some(feed)
+            )
+          ),
+          expectElement(role("heading", { name: "Subscriptions" })).toExist(),
+          expectElement(text("active · £180/mo · Yeo UX")).toExist(),
+          expectElement(
+            text("downgrading · £200 -> £20/mo · Yeo UX · Down to Pro on 8 Dec")
+          ).toExist(),
+          expectElement(
+            text("cancelling · £190 -> £0/mo · Yeo UX · Ends 30 Dec")
+          ).toExist(),
+          expectElement(
+            text("Current £760/mo · After changes £200/mo")
+          ).toExist(),
+          expectElement(text("Duplicate Ultra")).toExist(),
+          expectElement(text("£190 -> £0/mo")).toExist(),
+          expectElement(text("2026-12-30")).toExist(),
+          expectElement(text("Billed to")).toExist(),
+          expectElement(text("Change or renewal")).toExist()
+        );
+      })
+  );
+
+  it.effect(
+    "keeps the page free of subscriptions when the host file is absent",
+    () =>
+      Effect.gen(function* hideSubscriptions() {
+        const feed = yield* decodeFeed(fixturePath, JSON.stringify(usageFeed));
+
+        scene(
+          { update, view },
+          given(
+            initialModel(
+              { items: [], route: SiteRoute.Usage() },
+              Option.some(feed)
+            )
+          ),
+          expectElement(
+            role("heading", { name: "Subscriptions" })
+          ).not.toExist(),
+          expectElement(text("Current £", { exact: false })).not.toExist(),
+          expectElement(text("active · ", { exact: false })).not.toExist()
         );
       })
   );
