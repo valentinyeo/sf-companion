@@ -1,5 +1,7 @@
 import json
+import os
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -28,6 +30,11 @@ console.log(JSON.stringify({
   sections: tool.SECTIONS,
   parse: {
     plain: tool.parseArgs(["a.html"]),
+    markdown: ["notes.md", "notes.MD", "draft.markdown", "draft.MARKDOWN"].map((file) => tool.parseArgs([file])),
+    markdownReport: tool.parseArgs(["--report", "notes.md"]),
+    markdownWireframe: tool.parseArgs(["--wireframe", "draft.MARKDOWN"]),
+    markdownDelete: tool.parseArgs(["--delete", "https://yeoux.net/reports/abc-old.md"]),
+    markdownFileDelete: tool.parseArgs(["notes.md", "--delete"]),
     report: tool.parseArgs(["--report", "a.html"]),
     wireframe: tool.parseArgs(["--wireframe", "--project", "Yeo-UX", "--title", "Nav", "--date", "2026-12-03", "a.html"]),
     exploration: tool.parseArgs(["--exploration", "a.html"]),
@@ -49,6 +56,8 @@ console.log(JSON.stringify({
     "/x/y/a.verylongext",
   ].map((file) => tool.slugFor(file)),
   deletes: {
+    markdown: attempt(() => tool.deleteTarget("https://yeoux.net/reports/abc-old.md")),
+    markdownFile: attempt(() => tool.deleteTarget("notes.md", "reports", fakeReal)),
     wireframe: attempt(() => tool.deleteTarget("https://yeoux.net/wireframes/5d2a8c41-nav.html?x=1")),
     report: attempt(() => tool.deleteTarget("https://yeoux.net/reports/1-a.html")),
     exploration: attempt(() => tool.deleteTarget("https://yeoux.net/explorations/1-a.html")),
@@ -59,7 +68,7 @@ console.log(JSON.stringify({
     dots: attempt(() => tool.deleteTarget("https://yeoux.net/reports/..")),
     credentials: attempt(() => tool.deleteTarget("https://me:pw@yeoux.net/reports/1-a.html")),
   },
-  types: ["a.HTML", "a.png", "a.bin"].map((slug) => tool.contentType(slug)),
+  types: ["a.HTML", "a.png", "a.bin", "a.md", "a.MARKDOWN"].map((slug) => tool.contentType(slug)),
   url: tool.itemUrl("wireframes", "1-a.html"),
   keys,
   reads,
@@ -115,6 +124,59 @@ class YeoshareTests(unittest.TestCase):
         self.assertEqual(parse["twoFiles"]["error"], "give one file")
         self.assertEqual(parse["noFile"]["error"], "give a file")
 
+    def test_rejects_markdown_upload_arguments_with_html_instructions(self):
+        parse = self.result["parse"]
+        for result in [*parse["markdown"], parse["markdownReport"], parse["markdownWireframe"]]:
+            with self.subTest(result=result):
+                self.assertIn("raw Markdown", result["error"])
+                self.assertIn("HTML", result["error"])
+                self.assertIn("/report-page", result["error"])
+                self.assertIn("~/.local/share/vstack/skills/report-page/template.html", result["error"])
+
+    def test_markdown_deletion_still_parses_and_resolves(self):
+        parse = self.result["parse"]
+        for name in ["markdownDelete", "markdownFileDelete"]:
+            self.assertTrue(parse[name]["options"]["delete"])
+        deletes = self.result["deletes"]
+        self.assertEqual(deletes["markdown"]["value"], "https://yeoux.net/reports/abc-old.md")
+        self.assertRegex(deletes["markdownFile"]["value"], r"^https://yeoux\.net/reports/[0-9a-f]{8}-notes\.md$")
+
+    def test_cli_refuses_markdown_before_keys_or_network(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            guard = root / "no-io.cjs"
+            guard.write_text(
+                'require("node:child_process").execFileSync = () => { throw new Error("unexpected key read"); };\n'
+                'globalThis.fetch = () => { throw new Error("unexpected network request"); };\n'
+            )
+            env = {**os.environ, "NODE_OPTIONS": f'--require="{guard}"'}
+            cases = [
+                ([], "notes.md"),
+                ([], "notes.MD"),
+                ([], "draft.markdown"),
+                ([], "draft.MARKDOWN"),
+                (["--report"], "notes.md"),
+                (["--wireframe"], "draft.MARKDOWN"),
+                ([], "alias.html"),
+                ([], "missing.md"),
+            ]
+            for name in ["notes.md", "notes.MD", "draft.markdown", "draft.MARKDOWN"]:
+                (root / name).write_text("# Not HTML\n")
+            (root / "alias.html").symlink_to(root / "notes.md")
+            for flags, name in cases:
+                with self.subTest(flags=flags, name=name):
+                    refused = subprocess.run(
+                        [str(SCRIPT), *flags, str(root / name)],
+                        capture_output=True, text=True, env=env, timeout=2,
+                    )
+                    self.assertEqual(refused.returncode, 2, refused.stderr)
+                    self.assertEqual(refused.stdout, "")
+                    self.assertIn("raw Markdown", refused.stderr)
+                    self.assertIn("HTML", refused.stderr)
+                    self.assertIn("/report-page", refused.stderr)
+                    self.assertIn("~/.local/share/vstack/skills/report-page/template.html", refused.stderr)
+                    self.assertNotIn("unexpected", refused.stderr)
+
     def test_slugs_match_the_retired_yeoux_site_script(self):
         self.assertEqual(
             self.result["slugs"],
@@ -137,7 +199,7 @@ class YeoshareTests(unittest.TestCase):
             self.assertIn("<explorations|reports|wireframes>", deletes[name]["error"], name)
 
     def test_content_types_and_urls(self):
-        self.assertEqual(self.result["types"], ["text/html; charset=utf-8", "image/png", None])
+        self.assertEqual(self.result["types"], ["text/html; charset=utf-8", "image/png", None, None, None])
         self.assertEqual(self.result["url"], "https://yeoux.net/wireframes/1-a.html")
 
     def test_keys_come_from_yeo_key(self):

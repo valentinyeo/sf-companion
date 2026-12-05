@@ -1,0 +1,1 @@
+Read-only factory dashboard and stateless static hub file uploader; no concurrency, billing, or state-machine protocol invariants apply.

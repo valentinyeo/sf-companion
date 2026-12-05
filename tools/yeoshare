@@ -30,7 +30,6 @@ const CONTENT_TYPES = new Map([
   ["jpeg", "image/jpeg"],
   ["jpg", "image/jpeg"],
   ["json", "application/json"],
-  ["md", "text/markdown; charset=utf-8"],
   ["mp4", "video/mp4"],
   ["pdf", "application/pdf"],
   ["png", "image/png"],
@@ -46,6 +45,7 @@ Uploads a file to ${HUB} (Cloudflare Access: only Valentin can open it) and prin
 yeoux.net is the default hub for every repo and agent: explorations, reports, quick HTML drafts
 (pstack HTML drafts too), and wireframes all go here. The exceptions are Hypertask, which has its
 own app, and repos with a client-facing portal of their own, such as crolab.org.
+Reports, explorations, and wireframes must be built HTML (.html), never raw Markdown (.md/.markdown).
 
   (default), --exploration  research, plans and experiments  -> ${HUB}/explorations/<slug>
   --report                  finished reports and status pages -> ${HUB}/reports/<slug>
@@ -74,6 +74,11 @@ const valueFor = (flag, value) => {
   }
   return { value: flag === "--project" ? value.toLowerCase() : value };
 };
+
+const markdownUploadError = (file) =>
+  /\.(md|markdown)$/iu.test(path.extname(file))
+    ? "raw Markdown (.md/.markdown) uploads are not allowed; build a styled Rat Stack HTML page with /report-page (~/.local/share/vstack/skills/report-page/template.html) and upload the .html file instead"
+    : null;
 
 export function parseArgs(argv) {
   const options = {
@@ -110,6 +115,10 @@ export function parseArgs(argv) {
     }
   }
   if (options.file === "") return { error: "give a file" };
+  if (!options.delete) {
+    const error = markdownUploadError(options.file);
+    if (error !== null) return { error };
+  }
   return { options };
 }
 
@@ -215,6 +224,8 @@ const resolveTarget = (options) => {
       return { url: deleteTarget(options.file, options.section) };
     }
     const file = realpathSync(options.file);
+    const error = markdownUploadError(file);
+    if (error !== null) return { error };
     return { file, slug: slugFor(file) };
   } catch (error) {
     return {
