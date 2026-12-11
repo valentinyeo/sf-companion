@@ -398,6 +398,7 @@ describe("hub pages", () => {
         { items: listed, route: SiteRoute.Home() },
         Option.none()
       );
+
       const chosen = update(
         model,
         Message.SelectedProject({ path: "/", project: "finance" })
