@@ -19,6 +19,8 @@ Rules for browser code under `apps/web/src/client/` and `apps/web/src/features/`
 | `src/content/bucket.ts` | The structural type of the R2 bucket binding, so no Workers types package is needed |
 | `src/content/hub.ts` | The hub store: the R2 bucket adapter and the local file adapter that stands in for it |
 | `src/content/share.ts` | The item surface: GET bytes, PUT upload, DELETE, slug and header rules |
+| `src/content/legacy.ts` | The `admin.yeoux.net` redirects: legacy key to hub slug, section guess, and the stored-section lookup |
+| `src/content/report-theme.ts` | The report stylesheet: the site header, the base sheet, and the `main` wrapper a plain HTML report gets on the way out |
 | `src/content/feed.ts` | The `FactoryFeed` Schema, the `FeedError` failure, and decoding |
 | `src/content/factory.ts` | Reads the one exported feed file and decodes it at load, or yields null |
 | `src/content/chats.ts` | The `ChatsSnapshot` Schema, the allowlist redaction every published string passes, the bucket read, and the bundled fallback |
@@ -47,7 +49,7 @@ The bucket is the only durable fact. Indexes are derived from a listing on every
 
 `?project=<name>` on Home or a section index narrows the rows to one project. The server reads the query into the `project` Flag, and the chips under the lede are plain links, so a filtered view can be shared and reloaded.
 
-An item URL serves the stored object's bytes with its own content type, `private, no-store`, and no site chrome. Upload and delete are the contract `tools/yeoshare` sends (`--report`, `--wireframe`, or explorations by default): `PUT` and `DELETE` on `/<section>/<slug>` with `Authorization: Bearer <SHARE_TOKEN>` and the `X-Title`, `X-Project`, and `X-Date` headers.
+An item URL serves the stored object's own content type and `private, no-store`. An exploration and a wireframe are the exact stored bytes with no site chrome; a report is the same file with the site header, a viewport meta and one `style[data-rat-report]` block added by `content/report-theme.ts`, and a `main` wrapper when the file has no `main`. A report already carrying `data-rat-report`, `@layer rat-base` or the site navigation is served unchanged. Upload and delete are the contract `tools/yeoshare` sends (`--report`, `--wireframe`, or explorations by default): `PUT` and `DELETE` on `/<section>/<slug>` with `Authorization: Bearer <SHARE_TOKEN>` and the `X-Title`, `X-Project`, and `X-Date` headers.
 
 When no `CONTENT` binding exists (a local dev server or a test), `content/hub.ts` reads `apps/web/content/hub/`: an `index.json` listing object keys with their metadata, plus one file per object under its prefix. That folder is gitignored and only ever holds fixtures.
 
