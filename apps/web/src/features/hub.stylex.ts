@@ -3,30 +3,6 @@ import * as stylex from "@stylexjs/stylex";
 import { reader, surface } from "./tokens.stylex.js";
 
 export const hubStyles = stylex.create({
-  chip: {
-    alignItems: "center",
-    borderColor: surface.line,
-    borderRadius: surface.radius,
-    borderStyle: "solid",
-    borderWidth: 1,
-    display: "inline-flex",
-    minHeight: "2.75rem",
-    paddingInline: "1.5ch",
-  },
-  chipCurrent: {
-    backgroundColor: surface.wash,
-    fontWeight: 700,
-    textDecorationLine: "none",
-  },
-  chips: {
-    display: "flex",
-    flexWrap: "wrap",
-    fontSize: reader.fontSmall,
-    gap: reader.spaceTight,
-    listStyle: "none",
-    marginBlock: `0 ${reader.spaceSection}`,
-    padding: 0,
-  },
   current: {
     fontWeight: 700,
     textDecorationLine: "none",
@@ -34,6 +10,34 @@ export const hubStyles = stylex.create({
   empty: {
     color: surface.muted,
     marginBlock: reader.spaceSmall,
+  },
+  filterClear: {
+    fontSize: reader.fontSmall,
+  },
+  filterForm: {
+    alignItems: "center",
+    display: "flex",
+    flexWrap: "wrap",
+    gap: reader.spaceSmall,
+    marginBlock: `0 ${reader.spaceSection}`,
+  },
+  filterLabel: {
+    color: surface.muted,
+    fontSize: reader.fontSmall,
+  },
+  filterSelect: {
+    backgroundColor: surface.wash,
+    borderColor: surface.line,
+    borderRadius: surface.radius,
+    borderStyle: "solid",
+    borderWidth: 1,
+    color: "inherit",
+    fontFamily: reader.fontFamily,
+    fontSize: reader.fontSmall,
+    maxWidth: "100%",
+    minHeight: "2.5rem",
+    paddingBlock: "0.375rem",
+    paddingInline: "0.75rem",
   },
   heading: {
     alignItems: "baseline",

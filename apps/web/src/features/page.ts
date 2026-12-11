@@ -2,6 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import { Array } from "effect";
 import type { Document, Html, HtmlBuilder } from "foldkit/html";
 
+import { Message } from "../client/app/message.js";
 import type { AppMessage } from "../client/app/message.js";
 import type { AppModel } from "../client/app/model.js";
 import {
@@ -201,27 +202,27 @@ const emptyLine = (section: SectionValue, h: HtmlBuilder<AppMessage>): Html =>
 const withProject = (path: string, project: string): string =>
   project === "" ? path : `${path}?project=${encodeURIComponent(project)}`;
 
-const projectChip = (
-  name: string,
-  href: string,
-  current: boolean,
+const projectClear = (
+  path: string,
+  model: AppModel,
   h: HtmlBuilder<AppMessage>
-): Html =>
-  h.li(
-    [],
-    [
-      h.a(
-        current
-          ? [
-              h.Href(href),
-              h.AriaCurrent("page"),
-              h.Class(className(hubStyles.chip, hubStyles.chipCurrent)),
-            ]
-          : [h.Href(href), h.Class(className(hubStyles.chip))],
-        [name]
-      ),
-    ]
-  );
+): readonly Html[] =>
+  model.project === ""
+    ? []
+    : [
+        h.a(
+          [h.Href(path), h.Class(className(hubStyles.filterClear))],
+          ["Clear"]
+        ),
+      ];
+
+const projectScopes = (
+  projects: readonly string[],
+  project: string
+): readonly string[] =>
+  project === "" || projects.includes(project)
+    ? projects
+    : [...projects, project];
 
 const projectFilter = (
   path: string,
@@ -232,23 +233,45 @@ const projectFilter = (
   Array.match(projectsOf(items), {
     onEmpty: () => [],
     onNonEmpty: (projects) => [
-      h.nav(
-        [h.AriaLabel("Project filter")],
+      h.form(
         [
-          h.ul(
-            [h.Class(className(hubStyles.chips))],
+          h.Action(path),
+          h.Method("get"),
+          h.AriaLabel("Project filter"),
+          h.Class(className(hubStyles.filterForm)),
+        ],
+        [
+          h.label(
             [
-              projectChip("All projects", path, model.project === "", h),
-              ...projects.map((project) =>
-                projectChip(
-                  `${project} ${itemsForProject(items, project).length}`,
-                  withProject(path, project),
-                  model.project === project,
-                  h
+              h.For("project-filter"),
+              h.Class(className(hubStyles.filterLabel)),
+            ],
+            ["Project"]
+          ),
+          h.select(
+            [
+              h.Id("project-filter"),
+              h.Name("project"),
+              h.Value(model.project),
+              h.Class(className(hubStyles.filterSelect)),
+              h.OnChange((project) =>
+                Message.SelectedProject({ path, project })
+              ),
+            ],
+            [
+              h.option(
+                [h.Value(""), h.Selected(model.project === "")],
+                [`All projects (${items.length})`]
+              ),
+              ...projectScopes(projects, model.project).map((project) =>
+                h.option(
+                  [h.Value(project), h.Selected(model.project === project)],
+                  [`${project} (${itemsForProject(items, project).length})`]
                 )
               ),
             ]
           ),
+          ...projectClear(path, model, h),
         ]
       ),
     ],

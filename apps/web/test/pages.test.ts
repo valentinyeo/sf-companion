@@ -8,6 +8,7 @@ import {
   text,
 } from "foldkit/scene";
 
+import { Message } from "../src/client/app/message.js";
 import { initialModel } from "../src/client/app/model.js";
 import { update } from "../src/client/app/update.js";
 import { contentTypeOf, isValidSlug } from "../src/content/hub.js";
@@ -119,6 +120,8 @@ describe("hub pages", () => {
         expectElement(
           role("heading", { name: "Software Factory Companion" })
         ).toExist(),
+        expectElement(role("combobox", { name: "Project" })).toHaveValue(""),
+        expectElement(role("link", { name: "Clear" })).not.toExist(),
         expectElement(role("heading", { name: "Explorations" })).toExist(),
         expectElement(role("heading", { name: "Reports" })).toExist(),
         expectElement(role("heading", { name: "Factory" })).toExist(),
@@ -301,12 +304,13 @@ describe("hub pages", () => {
             Option.none()
           )
         ),
-        expectElement(role("navigation", { name: "Project filter" })).toExist(),
-        expectElement(
-          role("link", { current: "page", name: "finance 2" })
-        ).toExist(),
-        expectElement(role("link", { name: "clickshades 1" })).toExist(),
-        expectElement(role("link", { name: "All projects" })).toExist(),
+        expectElement(role("combobox", { name: "Project" })).toHaveValue(
+          "finance"
+        ),
+        expectElement(role("option", { name: "All projects (4)" })).toExist(),
+        expectElement(role("option", { name: "finance (2)" })).toExist(),
+        expectElement(role("option", { name: "clickshades (1)" })).toExist(),
+        expectElement(role("link", { name: "Clear" })).toExist(),
         expectElement(
           role("link", { name: "Finance triage 2026-11-19" })
         ).toExist(),
@@ -336,14 +340,36 @@ describe("hub pages", () => {
         expectElement(
           text("1 items in clickshades.", { exact: false })
         ).toExist(),
+        expectElement(role("combobox", { name: "Project" })).toHaveValue(
+          "clickshades"
+        ),
+        expectElement(role("option", { name: "All projects (2)" })).toExist(),
+        expectElement(role("option", { name: "clickshades (1)" })).toExist(),
+        expectElement(role("option", { name: "finance (1)" })).toExist(),
+        expectElement(role("link", { name: "Clear" })).toExist(),
         expectElement(role("link", { name: "Matt rebrand quote" })).toExist(),
         expectElement(
           role("link", { name: "Finance triage 2026-11-19" })
-        ).not.toExist(),
-        expectElement(
-          role("link", { current: "page", name: "clickshades 1" })
-        ).toExist(),
-        expectElement(role("link", { name: "finance 1" })).toExist()
+        ).not.toExist()
+      );
+    })
+  );
+
+  it.effect("keeps a project the page does not list selectable", () =>
+    Effect.sync(() => {
+      scene(
+        { update, view },
+        given(
+          initialModel(
+            { items: listed, project: "oldrepo", route: SiteRoute.Home() },
+            Option.none()
+          )
+        ),
+        expectElement(role("combobox", { name: "Project" })).toHaveValue(
+          "oldrepo"
+        ),
+        expectElement(role("option", { name: "oldrepo (0)" })).toExist(),
+        expectElement(role("link", { name: "Clear" })).toExist()
       );
     })
   );
@@ -361,10 +387,33 @@ describe("hub pages", () => {
             Option.none()
           )
         ),
-        expectElement(
-          role("navigation", { name: "Project filter" })
-        ).not.toExist()
+        expectElement(role("combobox", { name: "Project" })).not.toExist()
       );
+    })
+  );
+
+  it.effect("navigates when a project is chosen and when it is cleared", () =>
+    Effect.sync(() => {
+      const model = initialModel(
+        { items: listed, route: SiteRoute.Home() },
+        Option.none()
+      );
+      const chosen = update(
+        model,
+        Message.SelectedProject({ path: "/", project: "finance" })
+      );
+
+      expect(chosen.model.project).toBe("finance");
+      expect(chosen.commands?.[0]?.name).toBe("NavigateProject");
+      expect(chosen.commands?.[0]?.args).toEqual({ href: "/?project=finance" });
+
+      const cleared = update(
+        chosen.model,
+        Message.SelectedProject({ path: "/", project: "" })
+      );
+
+      expect(cleared.model.project).toBe("");
+      expect(cleared.commands?.[0]?.args).toEqual({ href: "/" });
     })
   );
 

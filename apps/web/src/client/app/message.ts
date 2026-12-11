@@ -12,6 +12,8 @@ export const Message = defineMessageUnion({
   ChangedBurnEnd: { value: Schema.String },
   SelectedKpiWindow: { window: WindowKey },
   TickedClock: { nowMs: Schema.Number },
+  SelectedProject: { path: Schema.String, project: Schema.String },
+  CompletedProjectNavigation: {},
 });
 
 export type AppMessage = typeof Message.Type;
