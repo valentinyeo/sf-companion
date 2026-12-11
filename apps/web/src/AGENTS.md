@@ -47,7 +47,7 @@ yeoux.net is the default hub for every repo and agent except Hypertask and repos
 
 The bucket is the only durable fact. Indexes are derived from a listing on every request, so an upload appears on the next page load and never needs an index write.
 
-`?project=<name>` on Home or a section index narrows the rows to one project. The server reads the query into the `project` Flag, and the chips under the lede are plain links, so a filtered view can be shared and reloaded.
+`?project=<name>` on Home or a section index narrows the rows to one project. The server reads the query into the `project` Flag, so a filtered view can be shared and reloaded, and the native `Project` dropdown under the lede sends `Message.SelectedProject` so `apps/web/src/client/app/update.ts` loads the chosen URL.
 
 An item URL serves the stored object's own content type and `private, no-store`. An exploration and a wireframe are the exact stored bytes with no site chrome; a report is the same file with the site header, a viewport meta and one `style[data-rat-report]` block added by `content/report-theme.ts`, and a `main` wrapper when the file has no `main`. A report already carrying `data-rat-report`, `@layer rat-base` or the site navigation is served unchanged. Upload and delete are the contract `tools/yeoshare` sends (`--report`, `--wireframe`, or explorations by default): `PUT` and `DELETE` on `/<section>/<slug>` with `Authorization: Bearer <SHARE_TOKEN>` and the `X-Title`, `X-Project`, and `X-Date` headers.
 

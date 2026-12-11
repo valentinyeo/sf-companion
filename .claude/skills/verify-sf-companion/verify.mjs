@@ -1909,28 +1909,28 @@ async function driveHub(page, state, record, id) {
     }
     if (wants("home-project-filter")) {
       await page.goto("/", { waitUntil: "networkidle" });
-      const filter = page.getByRole("navigation", { name: "Project filter" });
-      await filter
-        .getByRole("link", { name: "All projects", exact: true })
-        .waitFor();
+      const filter = page.getByRole("combobox", { name: "Project" });
+      await filter.waitFor();
       assert.equal(
-        await filter
-          .getByRole("link", { name: "All projects", exact: true })
-          .getAttribute("aria-current"),
-        "page",
-        `${id}: the unfiltered home did not mark All projects as current`
+        await filter.inputValue(),
+        "",
+        `${id}: the unfiltered home did not start on All projects`
       );
-      await filter.getByRole("link", { name: /^yeo-ux \d+$/u }).click();
+      assert.equal(
+        await page.getByRole("link", { name: "Clear" }).count(),
+        0,
+        `${id}: the unfiltered home shows a Clear link with nothing to clear`
+      );
+      await filter.selectOption("yeo-ux");
       await page.waitForURL(
         (url) => url.searchParams.get("project") === "yeo-ux"
       );
       assert.equal(
-        await filter
-          .getByRole("link", { name: /^yeo-ux \d+$/u })
-          .getAttribute("aria-current"),
-        "page",
-        `${id}: the yeo-ux chip is not marked current after choosing it`
+        await filter.inputValue(),
+        "yeo-ux",
+        `${id}: the project dropdown did not keep yeo-ux after choosing it`
       );
+      await page.getByRole("link", { name: "Clear" }).waitFor();
       await label("Client pricing review").waitFor();
       await label("Hub nav layout").waitFor();
       assert.equal(
@@ -1948,19 +1948,26 @@ async function driveHub(page, state, record, id) {
         fullPage: true,
       });
       await record(
-        "hub: choosing a project chip filters every home section to it",
+        "hub: choosing a project from the dropdown filters every home section to it",
         "home-project-filter"
       );
       await page.goto("/reports?project=ezyfit", { waitUntil: "networkidle" });
       await heading("Reports").waitFor();
       await page.getByText("ezyfit · 2026-10-30", { exact: true }).waitFor();
+      const reportsFilter = page.getByRole("combobox", { name: "Project" });
+
+      assert.equal(
+        await reportsFilter.inputValue(),
+        "ezyfit",
+        `${id}: the reports dropdown did not show ezyfit from the query`
+      );
       assert.equal(
         await label("Client pricing review").count(),
         0,
         `${id}: a yeo-ux report stayed on the ezyfit reports index`
       );
       await record(
-        "hub: a project query filters a section index",
+        "hub: a project query selects its option and filters a section index",
         "home-project-filter"
       );
     }
