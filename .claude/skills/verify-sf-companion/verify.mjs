@@ -1487,7 +1487,8 @@ async function openStoredItem(
   link,
   path,
   body,
-  name
+  name,
+  expectNav
 ) {
   const [response] = await Promise.all([
     page.waitForResponse(
@@ -1501,11 +1502,27 @@ async function openStoredItem(
     `${id}: ${path} answered ${response.status()}`
   );
   await page.getByText(body, { exact: true }).waitFor();
-  assert.equal(
-    await page.getByRole("navigation", { name: "Primary navigation" }).count(),
-    0,
-    `${id}: ${path} carried site navigation`
-  );
+  const navigation = page.getByRole("navigation", {
+    name: "Primary navigation",
+  });
+  if (expectNav) {
+    assert.equal(
+      await navigation.count(),
+      1,
+      `${id}: ${path} lost its Software Factory Companion navigation`
+    );
+    assert.equal(
+      await page.locator("style[data-rat-report]").count(),
+      1,
+      `${id}: ${path} lost the report stylesheet`
+    );
+  } else {
+    assert.equal(
+      await navigation.count(),
+      0,
+      `${id}: ${path} carried site navigation`
+    );
+  }
   await page.screenshot({
     path: join(proof, `hub-${name}-${id}.png`),
     fullPage: true,
@@ -1528,11 +1545,27 @@ async function driveItems(page, record, id) {
       "text/html; charset=utf-8",
       `${id}: item GET content type`
     );
-    assert.match(await report.text(), /Fixture client pricing body\./u);
+    const reportHtml = await report.text();
+    assert.match(reportHtml, /Fixture client pricing body\./u);
+    assert.match(
+      reportHtml,
+      /data-rat-report/u,
+      `${id}: the report lost its Rat Stack stylesheet`
+    );
+    assert.match(
+      reportHtml,
+      /Primary navigation/u,
+      `${id}: the report lost the site navigation`
+    );
     const exploration = await page.request.get(
       "/explorations/2a5e8f4d-motion-study.html"
     );
     assert.equal(exploration.status(), 200, `${id}: exploration GET status`);
+    assert.doesNotMatch(
+      await exploration.text(),
+      /data-rat-report/u,
+      `${id}: the exploration carried the report stylesheet`
+    );
     await record(
       "items: GET serves the stored bytes with their content type",
       "items-serve"
@@ -1792,7 +1825,8 @@ async function driveHub(page, state, record, id) {
         "Client pricing review",
         "/reports/4b7c1d2e-client-pricing.html",
         "Fixture client pricing body.",
-        "report-item"
+        "report-item",
+        true
       );
     }
     if (wants("explorations-index")) {
@@ -1869,7 +1903,8 @@ async function driveHub(page, state, record, id) {
         "Motion study",
         "/explorations/2a5e8f4d-motion-study.html",
         "Fixture motion body.",
-        "exploration-item"
+        "exploration-item",
+        false
       );
     }
     if (wants("home-project-filter")) {
@@ -2007,7 +2042,8 @@ async function driveHub(page, state, record, id) {
         "Hub nav layout",
         "/wireframes/5d2a8c41-hub-nav-layout.html",
         "Fixture hub nav body.",
-        "wireframe-item"
+        "wireframe-item",
+        false
       );
     }
     await driveItems(page, record, id);

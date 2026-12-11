@@ -1,7 +1,8 @@
 import { DateTime, Effect, Option } from "effect";
 
-import type { HubFailure, HubStore } from "./hub.js";
+import type { HubFailure, HubStore, StoredItem } from "./hub.js";
 import type { SectionValue } from "./item.js";
+import { isHtmlContentType, styleReportHtml } from "./report-theme.js";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 
@@ -42,6 +43,37 @@ const metadataFor = (headers: Headers, today: string) => {
   return legacy === "" ? projected : { ...projected, legacy };
 };
 
+const decodeUtf8 = (bytes: ArrayBuffer): string | null => {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+};
+
+const encodeUtf8 = (text: string): ArrayBuffer => {
+  const encoded = new TextEncoder().encode(text);
+  const buffer = new ArrayBuffer(encoded.byteLength);
+
+  new Uint8Array(buffer).set(encoded);
+
+  return buffer;
+};
+
+const servedBody = (section: SectionValue, item: StoredItem): ArrayBuffer => {
+  if (section !== "reports" || !isHtmlContentType(item.contentType)) {
+    return item.bytes;
+  }
+
+  const source = decodeUtf8(item.bytes);
+
+  if (source === null) {
+    return item.bytes;
+  }
+
+  return encodeUtf8(styleReportHtml(source));
+};
+
 export const serveItem = (
   store: HubStore,
   section: SectionValue,
@@ -53,13 +85,15 @@ export const serveItem = (
       Option.match(stored, {
         onNone: () => new Response("Not found", { status: 404 }),
         onSome: (item) => {
+          const body = servedBody(section, item);
+
           const headers = new Headers({
             "cache-control": "private, no-store",
-            "content-length": String(item.bytes.byteLength),
+            "content-length": String(body.byteLength),
             "content-type": item.contentType ?? "application/octet-stream",
           });
 
-          return new Response(head ? null : item.bytes, {
+          return new Response(head ? null : body, {
             headers,
             status: 200,
           });

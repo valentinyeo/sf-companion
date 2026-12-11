@@ -22,7 +22,7 @@ if (shareToken === undefined || shareToken === "") {
   );
 }
 
-const hubRoutes = ["yeoux.net/*"].map((pattern) => ({
+const hubRoutes = ["yeoux.net/*", "admin.yeoux.net/*"].map((pattern) => ({
   pattern,
   zoneName: "yeoux.net",
 }));

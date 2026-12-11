@@ -14,6 +14,7 @@ import { factoryFeed } from "./content/factory.js";
 import { envShareToken, hubStore, isValidSlug } from "./content/hub.js";
 import type { HubFailure } from "./content/hub.js";
 import type { SectionValue, ItemValue } from "./content/item.js";
+import { isLegacyHost, legacyRedirect } from "./content/legacy.js";
 import {
   deleteItem,
   invalidSlug,
@@ -135,6 +136,22 @@ const renderRoute = Effect.fn("site.renderRoute")(function* renderRoute(
 ) {
   const method = request.method.toUpperCase();
   const url = new URL(request.url);
+
+  if (isLegacyHost(url)) {
+    if (method !== "GET" && method !== "HEAD") {
+      return Responded(
+        new Response("This host accepts GET or HEAD", {
+          headers: { Allow: "GET, HEAD" },
+          status: 405,
+        })
+      );
+    }
+
+    const legacyStore = yield* hubStore;
+
+    return Responded(yield* legacyRedirect(legacyStore, url));
+  }
+
   const target = itemTarget(url);
 
   if (Option.isSome(target)) {

@@ -20,6 +20,7 @@ class FamilyTest(unittest.TestCase):
         self.assertEqual(picker.family_of("meta-llama/llama-4"), "meta")
         self.assertEqual(picker.family_of("z-ai/glm-5"), "zai")
         self.assertEqual(picker.family_of("zai/glm-5.3-flash"), "zai")
+        self.assertEqual(picker.family_of("glm-5.3-flash"), "zai")
         self.assertEqual(picker.family_of("cursor/composer-2.5"), "cursor")
         self.assertIsNone(picker.family_of("stealth/ox-alpha"))
         self.assertIsNone(picker.family_of(""))
@@ -68,13 +69,13 @@ class PickTest(unittest.TestCase):
         self.assertEqual(result["model"], "deepseek-v4.1-flash")
         self.assertEqual(result["secret"], "OPENCODE_API_KEY")
 
-    def test_prefers_glm_flash_on_vercel_gateway_when_an_author_is_deepseek(self):
+    def test_prefers_glm_flash_on_opencode_go_when_an_author_is_deepseek(self):
         result = picker.pick_verifier("Author model: deepseek/deepseek-v4.1-flash\n")
         self.assertEqual(result["status"], "ok")
         self.assertEqual(result["family"], "zai")
-        self.assertEqual(result["provider"], "vercel-ai-gateway")
-        self.assertEqual(result["model"], "zai/glm-5.3-flash")
-        self.assertEqual(result["secret"], "AI_GATEWAY_API_KEY")
+        self.assertEqual(result["provider"], "opencode-go")
+        self.assertEqual(result["model"], "glm-5.3-flash")
+        self.assertEqual(result["secret"], "OPENCODE_API_KEY")
 
     def test_treats_opencode_go_deepseek_as_a_deepseek_author(self):
         result = picker.pick_verifier("Author model: opencode-go/deepseek-v4.1-flash\n")

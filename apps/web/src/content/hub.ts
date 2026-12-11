@@ -44,6 +44,10 @@ export interface HubStore {
     section: SectionValue,
     slug: string
   ) => Effect.Effect<Option.Option<StoredItem>, HubFailure>;
+  readonly has: (
+    section: SectionValue,
+    slug: string
+  ) => Effect.Effect<boolean, HubFailure>;
   readonly list: Effect.Effect<readonly ItemValue[], HubFailure>;
   readonly put: (
     section: SectionValue,
@@ -147,6 +151,10 @@ const bucketStore = (bucket: ContentBucket): HubStore => ({
         contentType: contentTypeOf(slug) ?? object.httpMetadata?.contentType,
       });
     }),
+  has: (section, slug) =>
+    attempt("head", () => bucket.head(keyOf(section, slug))).pipe(
+      Effect.map((found) => found !== null)
+    ),
   list: Effect.gen(function* listItems() {
     const groups = yield* Effect.all(
       SECTIONS.map((section) =>
@@ -256,6 +264,17 @@ const localStore: HubStore = {
         bytes,
         contentType: contentTypeOf(slug) ?? "application/octet-stream",
       });
+    }),
+  has: (section, slug) =>
+    Effect.gen(function* hasFixture() {
+      const fs = yield* nodeFs;
+
+      return yield* attempt("stat", () =>
+        fs.access(new URL(keyOf(section, slug), LOCAL_HUB))
+      ).pipe(
+        Effect.map(() => true),
+        Effect.orElseSucceed(() => false)
+      );
     }),
   list: Effect.gen(function* listFixtures() {
     const fs = yield* nodeFs;

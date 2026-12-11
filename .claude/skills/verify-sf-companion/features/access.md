@@ -4,7 +4,7 @@ The deployed site sits behind Cloudflare Access, so an anonymous request reaches
 
 Covers: deploy:website
 
-Code paths: apps/infra/alchemy.local.ts, apps/web/src/website.ts, apps/web/src/entry.server.ts
+Code paths: apps/infra/alchemy.local.ts, apps/web/src/website.ts, apps/web/src/entry.server.ts, apps/web/src/content/legacy.ts
 
 ## Sub-features
 
@@ -28,6 +28,7 @@ Preconditions:
 ## Gotchas
 
 - The gate lives in `apps/infra/alchemy.local.ts`, in the `access` block of the `Website` resource, not in `apps/web/src/website.ts`. That file only declares the Website shell, so a policy change there is a change this file must catch.
+- `apps/infra/alchemy.local.ts` also binds `admin.yeoux.net/*`, so `apps/web/src/content/legacy.ts` answers that host without the retired Astro worker. It redirects the root to `https://yeoux.net/` with a permanent 301, maps a legacy `/p/<hash>/<name>` slug onto the hub slug and 301s to the stored item, and answers 404 for any other path there.
 - Never follow the redirect or save signed query parameters.
 - This is a read-only anonymous boundary check. It does not prove login success or authenticated page content.
 - A network failure is a failed requested check, not a verified gate.

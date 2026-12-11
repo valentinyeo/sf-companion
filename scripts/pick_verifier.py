@@ -35,9 +35,9 @@ DEEPSEEK_VERIFIER = {
 OTHER_VERIFIERS = (
     {
         "family": "zai",
-        "model": "zai/glm-5.3-flash",
-        "provider": "vercel-ai-gateway",
-        "secret": "AI_GATEWAY_API_KEY",
+        "model": "glm-5.3-flash",
+        "provider": "opencode-go",
+        "secret": "OPENCODE_API_KEY",
     },
     {
         "family": "openai",
