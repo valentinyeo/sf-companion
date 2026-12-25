@@ -898,10 +898,15 @@ async function drive(browser, state, width, colorScheme, baseURL) {
         );
         assert.deepEqual(
           (await page.getByRole("heading", { level: 2 }).allInnerTexts()).slice(
-            -3
+            -4
           ),
-          ["Weekly and monthly", "Value vs spend (30d)", "Subscriptions"],
-          `${id}: the value section is not between the pools and Subscriptions`
+          [
+            "Weekly and monthly",
+            "5h windows",
+            "Value vs spend (30d)",
+            "Subscriptions",
+          ],
+          `${id}: the usage sections are not ordered Weekly and monthly, 5h windows, Value vs spend (30d), Subscriptions`
         );
         await page.screenshot({
           path: join(proof, `${id}-before.png`),

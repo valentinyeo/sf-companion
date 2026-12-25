@@ -460,13 +460,19 @@ const windowRows = (
   ];
 };
 
-const fiveHourRows = (card: UsageCardValue): readonly PoolRow[] =>
-  card.plan === "antigravity"
-    ? [
-        ...windowRows(card, "gemini 5h", "Google Gemini"),
-        ...windowRows(card, "claude/gpt 5h", "Google Claude/GPT"),
-      ]
-    : windowRows(card, "5h", card.name);
+const fiveHourRows = (card: UsageCardValue): readonly PoolRow[] => {
+  if (card.plan !== "antigravity") {
+    return windowRows(card, "5h", card.name);
+  }
+
+  const claudeGpt = windowRows(card, "claude/gpt 5h", "Google Claude/GPT");
+
+  if (claudeGpt.length === 0) {
+    return windowRows(card, "gemini 5h", card.name);
+  }
+
+  return [...windowRows(card, "gemini 5h", "Google Gemini"), ...claudeGpt];
+};
 
 const cardClock = (card: UsageCardValue, used: number): number | null => {
   const derived =
@@ -816,6 +822,7 @@ const usageCoach = (
 
   return [
     ...coachLines(main, h),
+    ...poolSection("Weekly and monthly", main, cards.flatMap(balanceRows), h),
     ...poolSection(
       "5h windows",
       soonestFirst(cards.flatMap(fiveHourRows)).map((row) =>
@@ -824,7 +831,6 @@ const usageCoach = (
       [],
       h
     ),
-    ...poolSection("Weekly and monthly", main, cards.flatMap(balanceRows), h),
   ];
 };
 
