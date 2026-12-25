@@ -201,7 +201,7 @@ describe("usage page", () => {
     "names the two most urgent pools and splits both Google pools",
     () =>
       Effect.gen(function* showCoach() {
-        const base = usageFeed.usage.cards[0];
+        const [base] = usageFeed.usage.cards;
 
         const feed = yield* decodeFeed(
           fixturePath,
