@@ -1,25 +1,52 @@
-import type * as stylex from "@stylexjs/stylex";
+import * as stylex from "@stylexjs/stylex";
 import { DateTime, Option } from "effect";
 import type { Html, HtmlBuilder } from "foldkit/html";
 
 import type { AppMessage } from "../client/app/message.js";
 import type { AppModel } from "../client/app/model.js";
 import type {
-  BurnByWindowValue,
   FactoryFeedValue,
   SubscriptionEntryValue,
   SubscriptionStatusValue,
-  ToneValue,
   UsageCardValue,
-  WindowReadingValue,
 } from "../content/feed.js";
 import { classes, cue } from "./cue.js";
 import { factoryStyles } from "./factory.stylex.js";
 import { burnRouter } from "./route.js";
 
-const BURN_WINDOW = "1h";
-
 const MILLIS_PER_MINUTE = 60_000;
+
+const BEHIND_POINTS = -15;
+
+const FAR_BEHIND_POINTS = -35;
+
+const AHEAD_POINTS = 12;
+
+const URGENCY_FLOOR_HOURS = 12;
+
+const UNKNOWN_RESET_HOURS = 168;
+
+type PaceTone = "bad" | "hot" | "ok" | "warm";
+
+interface PoolRow {
+  readonly clock: number | null;
+  readonly hours: number | null;
+  readonly name: string;
+  readonly plan: UsageCardValue["plan"];
+  readonly resetFallback: string;
+  readonly tag: string | null;
+  readonly used: number;
+}
+
+interface PacedPool extends PoolRow {
+  readonly clock: number;
+}
+
+interface BalanceRow {
+  readonly name: string;
+  readonly plan: UsageCardValue["plan"];
+  readonly reading: string;
+}
 
 const USAGE_PAGES: Readonly<Record<UsageCardValue["plan"], string>> = {
   antigravity: "https://antigravity.google/",
@@ -41,99 +68,10 @@ const trimmed = (value: number): string => {
   return fixed.endsWith("0") ? fixed.slice(0, -1) : fixed;
 };
 
-const signed = (value: number): string =>
-  `${value >= 0 ? "+" : ""}${trimmed(value)}`;
-
 const percent = (value: number): string => `${value.toFixed(0)}%`;
-
-const toneStyle = (tone: ToneValue): stylex.StyleXStyles | null => {
-  if (tone === "hot") {
-    return factoryStyles.bigValueHot;
-  }
-
-  return tone === "warm" ? factoryStyles.bigValueWarm : null;
-};
-
-const toneWord = (tone: ToneValue): string => {
-  if (tone === "hot") {
-    return "well over pace";
-  }
-
-  return tone === "warm" ? "over pace" : "at pace";
-};
 
 const dollars = (value: number): string =>
   `${value < 0 ? "-" : ""}$${Math.abs(value).toFixed(2)}`;
-
-const bigNumber = (card: UsageCardValue): string => {
-  if (card.mode === "credit" && card.creditUsd !== null) {
-    return `${dollars(card.creditUsd)} left`;
-  }
-
-  return card.mode === "percent" && card.usedPct !== null
-    ? percent(card.usedPct)
-    : "no reading";
-};
-
-const resetLine = (card: UsageCardValue): string => {
-  if (card.resetsText === null) {
-    if (card.mode !== "credit") {
-      return "";
-    }
-
-    if (card.creditSubLabel === "estimate") {
-      return `estimate${card.creditAsOf ?? ""}`;
-    }
-
-    return card.creditAsOf === null ? "" : card.creditAsOf.replace(/^ · /u, "");
-  }
-
-  const prefix =
-    card.mode === "credit" && card.creditSubLabel !== null
-      ? `${card.creditSubLabel} · `
-      : "";
-
-  return `${prefix}resets ${card.resetsText}${card.creditAsOf ?? ""}`;
-};
-
-const burnLine = (card: UsageCardValue, burn: BurnByWindowValue): string => {
-  const cell = burn[BURN_WINDOW]?.[card.plan];
-
-  if (cell === undefined) {
-    return "–";
-  }
-
-  const { gbp, pts } = cell;
-
-  if ((pts === null || pts === 0) && (gbp === null || gbp === 0)) {
-    return "–";
-  }
-
-  const dropPercent = !(card.mode === "credit" && card.plan === "opencode");
-
-  const parts: readonly string[] = [
-    dropPercent && pts !== null ? `+${trimmed(pts)}%` : "",
-    gbp === null ? "" : `£${gbp.toFixed(2)}`,
-  ].filter((part) => part !== "");
-
-  const body = parts.join(" · ");
-
-  const runners =
-    cell.pricedPts === null || cell.pricedPts === pts ? "" : " on runners";
-
-  const today =
-    dropPercent || cell.todayUsd === null
-      ? ""
-      : ` · $${cell.todayUsd.toFixed(2)} today`;
-
-  return `${body === "" ? "" : `${body} `}in ${BURN_WINDOW}${runners}${today}`;
-};
-
-const subscriptionOf = (
-  feed: FactoryFeedValue,
-  plan: UsageCardValue["plan"]
-): SubscriptionEntryValue | null =>
-  (feed.usage.subscriptions ?? []).find((entry) => entry.plan === plan) ?? null;
 
 const statusTone = (status: SubscriptionStatusValue): "ok" | "warm" =>
   status === "downgrading" || status === "cancelling" ? "warm" : "ok";
@@ -153,40 +91,11 @@ const subscriptionCost = (entry: SubscriptionEntryValue): string => {
     : `${current} -> ${pounds(entry.nextMonthlyGbp)}/mo`;
 };
 
-const subscriptionNote = (entry: SubscriptionEntryValue): string =>
-  (entry.status === "downgrading" || entry.status === "cancelling") &&
-  entry.effectiveNote !== null
-    ? entry.effectiveNote
-    : "";
-
 const afterMonthly = (entry: SubscriptionEntryValue): number =>
   entry.nextMonthlyGbp ??
   (entry.status === "cancelling" || entry.status === "cancelled"
     ? 0
     : (entry.monthlyGbp ?? 0));
-
-const subscriptionLine = (
-  card: UsageCardValue,
-  feed: FactoryFeedValue,
-  h: HtmlBuilder<AppMessage>
-): Html | null => {
-  const entry = subscriptionOf(feed, card.plan);
-
-  if (entry === null) {
-    return null;
-  }
-
-  const detail = [subscriptionCost(entry), entry.payer, subscriptionNote(entry)]
-    .filter((part) => part !== "")
-    .join(" · ");
-
-  const status = cue(statusTone(entry.status), entry.status, h);
-
-  return h.p(
-    [h.Class(classes(factoryStyles.small))],
-    detail === "" ? [status] : [status, ` · ${detail}`]
-  );
-};
 
 const subscriptionTable = (
   subscriptions: readonly SubscriptionEntryValue[],
@@ -290,54 +199,6 @@ const subscriptionsSection = (
   ];
 };
 
-const paceLine = (
-  card: UsageCardValue,
-  h: HtmlBuilder<AppMessage>
-): Html | null => {
-  if (card.paceDelta === null || card.mode === "credit") {
-    return null;
-  }
-
-  return h.p(
-    [h.Class(classes(factoryStyles.small))],
-    [
-      `${signed(card.paceDelta)} vs pace · `,
-      cue(card.tone === "plain" ? "ok" : card.tone, toneWord(card.tone), h),
-    ]
-  );
-};
-
-const windowsDetails = (
-  windows: readonly WindowReadingValue[],
-  h: HtmlBuilder<AppMessage>
-): Html | null =>
-  windows.length === 0
-    ? null
-    : h.details(
-        [h.Class(classes(factoryStyles.details))],
-        [
-          h.summary([], ["Windows"]),
-          h.ul(
-            [h.Class(classes(factoryStyles.windowsList))],
-            windows.map((reading) =>
-              h.li(
-                [h.Key(reading.label)],
-                [
-                  `${reading.label} ${
-                    reading.usedPct === null ? "–" : percent(reading.usedPct)
-                  }`,
-                ]
-              )
-            )
-          ),
-        ]
-      );
-
-const skipLine = (card: UsageCardValue): string | null =>
-  card.skip === null
-    ? null
-    : `Skipped until ${card.skip.untilText} (${card.skip.reason})`;
-
 const updatedText = (generatedAt: string, nowMs: number): string | null =>
   Option.match(DateTime.make(generatedAt), {
     onNone: () => null,
@@ -374,79 +235,432 @@ const updatedLine = (
     },
   });
 
-const usageCard = (
-  card: UsageCardValue,
-  feed: FactoryFeedValue,
-  h: HtmlBuilder<AppMessage>
-): Html => {
-  const reset = resetLine(card);
-  const summary = bigNumber(card);
-  const pace = paceLine(card, h);
-  const skip = skipLine(card);
-  const details = windowsDetails(card.windows, h);
-  const subscription = subscriptionLine(card, feed, h);
+const isPaced = (row: PoolRow): row is PacedPool => row.clock !== null;
 
-  return h.li(
-    [h.Key(card.plan), h.Class(classes(factoryStyles.card))],
+const paceTone = (row: PoolRow): PaceTone => {
+  if (row.clock === null) {
+    return "ok";
+  }
+
+  const delta = row.used - row.clock;
+
+  if (delta <= FAR_BEHIND_POINTS) {
+    return "bad";
+  }
+
+  if (delta <= BEHIND_POINTS) {
+    return "warm";
+  }
+
+  return delta >= AHEAD_POINTS ? "hot" : "ok";
+};
+
+const isBehind = (row: PoolRow): boolean => {
+  const tone = paceTone(row);
+
+  return tone === "bad" || tone === "warm";
+};
+
+const urgency = (row: PacedPool): number =>
+  (row.clock - row.used) /
+  Math.max(URGENCY_FLOOR_HOURS, row.hours ?? UNKNOWN_RESET_HOURS);
+
+const timeLeft = (hours: number): string => {
+  if (hours < 10) {
+    return `${hours.toFixed(1)}h`;
+  }
+
+  return hours < 48 ? `${hours.toFixed(0)}h` : `${(hours / 24).toFixed(0)}d`;
+};
+
+const catchUpRate = (used: number, hours: number): string => {
+  const rate = Math.max(0, 100 - used) / hours;
+
+  return `${rate.toFixed(rate >= 10 ? 0 : 1)}%/h`;
+};
+
+const windowRows = (
+  card: UsageCardValue,
+  label: string,
+  name: string
+): readonly PoolRow[] => {
+  const reading = card.windows.find((entry) => entry.label === label);
+
+  if (reading === undefined || reading.usedPct === null) {
+    return [];
+  }
+
+  return [
+    {
+      clock: reading.elapsedPct ?? null,
+      hours: reading.remainingHours ?? null,
+      name,
+      plan: card.plan,
+      resetFallback: "",
+      tag: null,
+      used: reading.usedPct,
+    },
+  ];
+};
+
+const fiveHourRows = (card: UsageCardValue): readonly PoolRow[] =>
+  card.plan === "antigravity"
+    ? [
+        ...windowRows(card, "gemini 5h", "Google Gemini"),
+        ...windowRows(card, "claude/gpt 5h", "Google Claude/GPT"),
+      ]
+    : windowRows(card, "5h", card.name);
+
+const cardClock = (card: UsageCardValue, used: number): number | null => {
+  const derived =
+    card.paceDelta === null
+      ? null
+      : Math.min(100, Math.max(0, used - card.paceDelta));
+
+  return card.elapsedPct ?? derived;
+};
+
+const cycleTag = (card: UsageCardValue): string | null => {
+  if (card.primaryWindow === "month") {
+    return "mo";
+  }
+
+  return card.plan === "claude" && fiveHourRows(card).length === 0
+    ? "no 5h cap"
+    : null;
+};
+
+const mainRows = (card: UsageCardValue): readonly PoolRow[] => {
+  if (card.mode !== "percent" || card.usedPct === null) {
+    return [];
+  }
+
+  if (card.plan === "antigravity") {
+    const gemini = windowRows(card, "gemini week", "Google Gemini");
+    const claudeGpt = windowRows(card, "claude/gpt week", "Google Claude/GPT");
+
+    if (gemini.length > 0 && claudeGpt.length > 0) {
+      return [...gemini, ...claudeGpt];
+    }
+  }
+
+  return [
+    {
+      clock: cardClock(card, card.usedPct),
+      hours: card.remainingHours ?? null,
+      name: card.name,
+      plan: card.plan,
+      resetFallback: card.resetsText ?? "",
+      tag: cycleTag(card),
+      used: card.usedPct,
+    },
+  ];
+};
+
+const balanceReading = (card: UsageCardValue): string => {
+  if (card.mode === "credit" && card.creditUsd !== null) {
+    const estimate = card.creditSubLabel === "estimate" ? " (estimate)" : "";
+
+    return `${dollars(card.creditUsd)} left${estimate}`;
+  }
+
+  return card.note ?? (card.loadText === "idle" ? "idle" : "no reading");
+};
+
+const balanceRows = (card: UsageCardValue): readonly BalanceRow[] =>
+  mainRows(card).length > 0
+    ? []
+    : [{ name: card.name, plan: card.plan, reading: balanceReading(card) }];
+
+const soonestFirst = (rows: readonly PoolRow[]): readonly PoolRow[] =>
+  rows.toSorted(
+    (left, right) =>
+      (left.hours ?? Number.MAX_SAFE_INTEGER) -
+      (right.hours ?? Number.MAX_SAFE_INTEGER)
+  );
+
+const providerLink = (
+  name: string,
+  plan: UsageCardValue["plan"],
+  h: HtmlBuilder<AppMessage>
+): Html =>
+  h.a(
     [
-      h.div(
-        [h.Class(classes(factoryStyles.cardTop))],
-        [
-          h.h3(
-            [h.AriaLabel(card.name), h.Class(classes(factoryStyles.cardName))],
-            [
-              h.a(
-                [
-                  h.AriaLabel(`Open ${card.name} usage page`),
-                  h.Class(classes(factoryStyles.cardLink)),
-                  h.Href(USAGE_PAGES[card.plan]),
-                  h.Rel("noopener"),
-                  h.Target("_blank"),
-                ],
-                [card.name, h.small([h.AriaHidden(true)], [" ↗"])]
+      h.AriaLabel(`Open ${name} usage page`),
+      h.Class(classes(factoryStyles.providerLink)),
+      h.Href(USAGE_PAGES[plan]),
+      h.Rel("noopener"),
+      h.Target("_blank"),
+    ],
+    [name, h.small([h.AriaHidden(true)], [" ↗"])]
+  );
+
+const placedBar = (
+  placed: ReturnType<typeof stylex.props>,
+  h: HtmlBuilder<AppMessage>
+): Html =>
+  h.div([
+    h.Class(placed.className ?? ""),
+    h.Style(
+      Object.fromEntries(
+        Object.entries(placed.style ?? {}).map(([key, value]) => [
+          key,
+          String(value),
+        ])
+      )
+    ),
+  ]);
+
+const fillStyles = {
+  bad: factoryStyles.fillBad,
+  hot: factoryStyles.fillHot,
+  ok: factoryStyles.fillOk,
+  warm: factoryStyles.fillWarm,
+};
+
+const cueStyles = {
+  bad: factoryStyles.cueBad,
+  hot: factoryStyles.cueHot,
+  ok: factoryStyles.cueOk,
+  warm: factoryStyles.cueWarm,
+};
+
+const pacingBar = (row: PoolRow, h: HtmlBuilder<AppMessage>): Html => {
+  const tone = paceTone(row);
+  const burned = `${row.name} ${percent(row.used)} burned`;
+
+  return h.div(
+    [
+      h.AriaLabel(
+        row.clock === null
+          ? burned
+          : `${burned} of ${percent(row.clock)} elapsed`
+      ),
+      h.Class(classes(factoryStyles.paceTrack)),
+      h.Role("img"),
+    ],
+    [
+      placedBar(
+        stylex.props(
+          factoryStyles.paceSegment,
+          fillStyles[tone],
+          factoryStyles.span(0, row.used)
+        ),
+        h
+      ),
+      ...(row.clock !== null && isBehind(row)
+        ? [
+            placedBar(
+              stylex.props(
+                factoryStyles.paceSegment,
+                tone === "bad" ? factoryStyles.lagBad : factoryStyles.lagWarm,
+                factoryStyles.span(row.used, row.clock - row.used)
               ),
-            ]
-          ),
-          ...(reset === ""
-            ? []
-            : [h.p([h.Class(classes(factoryStyles.reset))], [reset])]),
-        ]
-      ),
-      ...(subscription === null ? [] : [subscription]),
-      h.p(
-        [h.Class(classes(factoryStyles.bigValue, toneStyle(card.tone)))],
-        [summary]
-      ),
-      ...(pace === null ? [] : [pace]),
-      ...(skip === null
+              h
+            ),
+          ]
+        : []),
+      ...(row.clock === null
         ? []
-        : [h.p([h.Class(classes(factoryStyles.small))], [skip])]),
-      ...(card.note === null
-        ? []
-        : [h.p([h.Class(classes(factoryStyles.small))], [card.note])]),
-      h.p(
-        [h.Class(classes(factoryStyles.small))],
-        [burnLine(card, feed.usage.burn)]
-      ),
-      ...(details === null ? [] : [details]),
-      h.p([h.Class(classes(factoryStyles.loadLine))], [card.loadText]),
-      h.p([h.Class(classes(factoryStyles.small))], [card.runnersText]),
+        : [
+            placedBar(
+              stylex.props(
+                factoryStyles.paceNeedle,
+                factoryStyles.needleAt(row.clock)
+              ),
+              h
+            ),
+          ]),
     ]
   );
 };
 
-const usageCards = (
-  feed: FactoryFeedValue,
+const poolRow = (row: PoolRow, h: HtmlBuilder<AppMessage>): Html => {
+  const toneStyle = cueStyles[paceTone(row)];
+  const left = row.hours === null ? row.resetFallback : timeLeft(row.hours);
+
+  return h.li(
+    [h.Key(row.name), h.Class(classes(factoryStyles.poolRow))],
+    [
+      h.span(
+        [h.Class(classes(factoryStyles.poolName))],
+        [
+          providerLink(row.name, row.plan, h),
+          ...(row.tag === null
+            ? []
+            : [
+                " ",
+                h.small([h.Class(classes(factoryStyles.poolTag))], [row.tag]),
+              ]),
+        ]
+      ),
+      pacingBar(row, h),
+      h.span(
+        [h.Class(classes(factoryStyles.poolPercent))],
+        [
+          h.span(
+            [h.Class(classes(factoryStyles.poolUsed, toneStyle))],
+            [percent(row.used)]
+          ),
+          ...(row.clock === null ? [] : [` / ${percent(row.clock)}`]),
+        ]
+      ),
+      h.span(
+        [h.Class(classes(factoryStyles.poolTail))],
+        [
+          left,
+          ...(isBehind(row) && row.hours !== null && row.hours > 0
+            ? [
+                " · ",
+                h.span(
+                  [h.Class(classes(factoryStyles.poolRate, toneStyle))],
+                  [catchUpRate(row.used, row.hours)]
+                ),
+              ]
+            : []),
+        ]
+      ),
+    ]
+  );
+};
+
+const balanceRow = (row: BalanceRow, h: HtmlBuilder<AppMessage>): Html =>
+  h.li(
+    [h.Key(row.name), h.Class(classes(factoryStyles.balanceRow))],
+    [
+      h.span(
+        [h.Class(classes(factoryStyles.poolName))],
+        [providerLink(row.name, row.plan, h)]
+      ),
+      h.span([h.Class(classes(factoryStyles.balance))], [row.reading]),
+    ]
+  );
+
+const poolSection = (
+  title: string,
+  rows: readonly Html[],
   h: HtmlBuilder<AppMessage>
 ): readonly Html[] =>
-  feed.usage.cards.length === 0
-    ? [h.p([], ["No plans yet."])]
+  rows.length === 0
+    ? []
     : [
-        h.ul(
-          [h.Class(classes(factoryStyles.cards))],
-          feed.usage.cards.map((card) => usageCard(card, feed, h))
+        h.section(
+          [h.Class(classes(factoryStyles.poolSection))],
+          [
+            h.h2([h.Class(classes(factoryStyles.poolHeading))], [title]),
+            h.ul([h.Class(classes(factoryStyles.poolList))], rows),
+          ]
         ),
       ];
+
+const verdictTone = (behind: number, score: number): PaceTone => {
+  if (behind === 0) {
+    return "ok";
+  }
+
+  return score < 50 ? "bad" : "warm";
+};
+
+const burnTarget = (row: PoolRow): string => {
+  const detail = [
+    row.hours === null ? "" : `${timeLeft(row.hours)} left`,
+    row.tag === "no 5h cap" ? row.tag : "",
+  ]
+    .filter((part) => part !== "")
+    .join(", ");
+
+  return detail === "" ? row.name : `${row.name} (${detail})`;
+};
+
+const coachLines = (
+  rows: readonly PoolRow[],
+  h: HtmlBuilder<AppMessage>
+): readonly Html[] => {
+  const paced = rows.filter(isPaced);
+
+  if (paced.length === 0) {
+    return [];
+  }
+
+  const ratios = paced.reduce(
+    (sum, row) => sum + Math.min(1.1, row.used / Math.max(1, row.clock)),
+    0
+  );
+
+  const score = (ratios / paced.length) * 100;
+
+  const behind = paced
+    .filter(isBehind)
+    .toSorted((left, right) => urgency(right) - urgency(left));
+
+  const target = `(${percent(score)} of target)`;
+
+  const verdict =
+    behind.length === 0
+      ? `All plans on pace ${target}`
+      : `${behind.length} of ${paced.length} plans behind pace ${target}`;
+
+  const next = behind.slice(0, 2);
+
+  return [
+    h.p(
+      [
+        h.Class(
+          classes(
+            factoryStyles.verdict,
+            cueStyles[verdictTone(behind.length, score)]
+          )
+        ),
+      ],
+      [verdict]
+    ),
+    h.p(
+      [h.Class(classes(factoryStyles.coachLine))],
+      next.length === 0
+        ? ["Every pool is on track to finish near 100%."]
+        : [
+            h.strong(
+              [h.Class(classes(factoryStyles.coachLead))],
+              ["Burn next:"]
+            ),
+            ` ${next.map(burnTarget).join(" and ")}.`,
+          ]
+    ),
+  ];
+};
+
+const usageCoach = (
+  cards: readonly UsageCardValue[],
+  h: HtmlBuilder<AppMessage>
+): readonly Html[] => {
+  if (cards.length === 0) {
+    return [
+      h.section(
+        [h.Class(classes(factoryStyles.section))],
+        [h.p([], ["No plans yet."])]
+      ),
+    ];
+  }
+
+  const main = soonestFirst(cards.flatMap(mainRows));
+
+  return [
+    ...coachLines(main, h),
+    ...poolSection(
+      "5h windows",
+      soonestFirst(cards.flatMap(fiveHourRows)).map((row) => poolRow(row, h)),
+      h
+    ),
+    ...poolSection(
+      "Weekly and monthly",
+      [
+        ...main.map((row) => poolRow(row, h)),
+        ...cards.flatMap(balanceRows).map((row) => balanceRow(row, h)),
+      ],
+      h
+    ),
+  ];
+};
 
 export const usageView = (
   model: AppModel,
@@ -465,10 +679,7 @@ export const usageView = (
         h.h1([], ["Usage"]),
         h.p([], [h.a([h.Href(burnRouter())], ["Where did the tokens go?"])]),
         ...(age === null ? [] : [age]),
-        h.section(
-          [h.Class(classes(factoryStyles.section))],
-          usageCards(feed, h)
-        ),
+        ...usageCoach(feed.usage.cards, h),
         ...subscriptionsSection(feed, h),
       ];
     },

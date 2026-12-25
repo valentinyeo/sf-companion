@@ -68,7 +68,9 @@ const CreditSubLabel = Schema.Literals(["credit", "month full", "estimate"]);
 const KpiState = Schema.Literals(["ok", "bad"]);
 
 const WindowReading = Schema.Struct({
+  elapsedPct: Schema.optional(Schema.NullOr(Schema.Number)),
   label: Schema.NonEmptyString,
+  remainingHours: Schema.optional(Schema.NullOr(Schema.Number)),
   usedPct: Schema.NullOr(Schema.Number),
 });
 
@@ -88,6 +90,7 @@ const UsageCard = Schema.Struct({
   creditReadAt: Schema.NullOr(Schema.String),
   creditSubLabel: Schema.NullOr(CreditSubLabel),
   creditUsd: Schema.NullOr(Schema.Number),
+  elapsedPct: Schema.optional(Schema.NullOr(Schema.Number)),
   loadText: Schema.NonEmptyString,
   mode: UsageMode,
   name: Schema.NonEmptyString,
@@ -95,6 +98,7 @@ const UsageCard = Schema.Struct({
   paceDelta: Schema.NullOr(Schema.Number),
   plan: UsagePlan,
   primaryWindow: PrimaryWindowKey,
+  remainingHours: Schema.optional(Schema.NullOr(Schema.Number)),
   resetsText: Schema.NullOr(Schema.String),
   reviewer: Reviewer,
   runnersLive: Schema.Boolean,

@@ -203,7 +203,8 @@ const feedGeneratedAt = "2026-11-15T00:41:07Z";
 const usageLinks = [
   ["Claude Code", "https://claude.ai/new#settings/usage"],
   ["Codex", "https://chatgpt.com/settings/usage?tab=overview"],
-  ["Antigravity", "https://antigravity.google/"],
+  ["Google Gemini", "https://antigravity.google/"],
+  ["Google Claude/GPT", "https://antigravity.google/"],
   ["OpenCode", "https://opencode.ai/console/wrk_01KF5VZPS53BNVE2RR9QAYJSB4/go"],
   [
     "Vercel Token Pass",
@@ -455,6 +456,20 @@ async function drive(browser, state, width, colorScheme, baseURL) {
     page
       .locator("section")
       .filter({ has: page.getByRole("heading", { name, exact: true }) });
+  const poolRow = (section, name) =>
+    homeSection(section)
+      .getByRole("listitem")
+      .filter({
+        has: page.getByRole("link", {
+          name: `Open ${name} usage page`,
+          exact: true,
+        }),
+      });
+  const poolNames = (section) =>
+    homeSection(section)
+      .getByRole("listitem")
+      .getByRole("link")
+      .allInnerTexts();
   async function awaitCount(locator, expected) {
     const deadline = Date.now() + 5000;
     let count = await locator.count();
@@ -767,125 +782,69 @@ async function drive(browser, state, width, colorScheme, baseURL) {
         await page
           .getByRole("heading", { name: "Usage", exact: true })
           .waitFor();
-        const cards = [
-          ["Claude Code", ["67%", "+13.2 vs pace · over pace", "41 chats"]],
-          [
-            "Codex",
-            ["100%", "+21.5 vs pace · well over pace", "3 chats · 2 runners"],
-          ],
-          [
-            "Antigravity",
-            [
-              "no reading",
-              "Quota used up at 2026-11-24T00:46:05Z · limit unknown",
-              "2 runners",
-              "2 gemini-4-neon high",
-            ],
-          ],
-          [
-            "OpenCode",
-            [
-              "100%",
-              "Prepaid credit estimate: $6.20 left",
-              "1 runner",
-              "1 DeepSeek 4.1 Flash medium",
-            ],
-          ],
-          [
-            "Vercel Token Pass",
-            [
-              "81%",
-              "+14.2 vs pace · over pace",
-              "resets 5 Dec",
-              "$28.90 of $150 pass credit left",
-              "idle",
-            ],
-          ],
-          ["OpenRouter", ["-$0.20 left", "idle"]],
-          [
-            "CommandCode",
-            [
-              "5%",
-              "resets Tue 21:52",
-              "66.4095/70 monthly credits left (~$94.87 Flash usage)",
-              "idle",
-            ],
-          ],
+        const rows = [
+          ["Google Gemini", ["6% / 84%", "27h · 3.4%/h"]],
+          ["Google Claude/GPT", ["0% / 84%", "27h · 3.6%/h"]],
+          ["Codex", ["52% / 82%", "31h · 1.6%/h"]],
+          ["Claude Code", ["6% / 73%", "46h · 2.1%/h", "no 5h cap"]],
+          ["OpenCode", ["45% / 83%", "5d · 0.4%/h", "mo"]],
+          ["CommandCode", ["5% / 5%", "28d", "mo"]],
+          ["Vercel Token Pass", ["81% / 67%", "5 Dec", "mo"]],
+          ["OpenRouter", ["-$0.20 left"]],
         ];
-        for (const [name, readings] of cards) {
-          await widget(name)
-            .getByRole("heading", { name, exact: true })
-            .waitFor();
-          const headingText = await widget(name)
-            .getByRole("heading", { name, exact: true })
-            .innerText();
-          assert.equal(
-            headingText.trim(),
-            `${name} ↗`,
-            `${id}: the ${name} card heading does not show the ↗ link cue`
-          );
+        for (const [name, readings] of rows) {
           for (const reading of readings) {
-            await widget(name).getByText(reading, { exact: true }).waitFor();
+            await poolRow("Weekly and monthly", name)
+              .getByText(reading, { exact: true })
+              .waitFor();
           }
         }
-        for (const [name, href] of usageLinks) {
-          const headingLink = widget(name).getByRole("link", {
-            name: `Open ${name} usage page`,
+        assert.deepEqual(
+          await poolNames("Weekly and monthly"),
+          rows.map(([name]) => `${name} ↗`),
+          `${id}: the weekly and monthly rows are not ordered by soonest reset`
+        );
+        await poolRow("Weekly and monthly", "Google Claude/GPT")
+          .getByRole("img", {
+            name: "Google Claude/GPT 0% burned of 84% elapsed",
             exact: true,
-          });
-          await headingLink.waitFor();
+          })
+          .waitFor();
+        for (const [name, href] of usageLinks) {
+          const rowLink = poolRow("Weekly and monthly", name).getByRole("link");
+          await rowLink.waitFor();
           assert.equal(
-            await headingLink.getAttribute("href"),
+            await rowLink.getAttribute("href"),
             href,
-            `${id}: the ${name} card heading does not link to ${href}`
+            `${id}: the ${name} row does not link to ${href}`
           );
           assert.equal(
-            await headingLink.getAttribute("target"),
+            await rowLink.getAttribute("target"),
             "_blank",
-            `${id}: the ${name} card heading link does not open a new tab`
+            `${id}: the ${name} row link does not open a new tab`
           );
           assert.equal(
-            await headingLink.getAttribute("rel"),
+            await rowLink.getAttribute("rel"),
             "noopener",
-            `${id}: the ${name} card heading link does not carry rel noopener`
+            `${id}: the ${name} row link does not carry rel noopener`
           );
-          await headingLink.hover();
+          await rowLink.hover();
           assert.equal(
-            await headingLink.evaluate(
+            await rowLink.evaluate(
               (node) => getComputedStyle(node).textDecorationLine
             ),
             "underline",
-            `${id}: the ${name} card heading link does not underline on hover`
+            `${id}: the ${name} row link does not underline on hover`
           );
         }
         await page.mouse.move(0, 0);
-        const headings = await page
-          .getByRole("heading", { level: 3 })
-          .allInnerTexts();
-        assert.deepEqual(
-          headings,
-          cards.map(([name]) => `${name} ↗`),
-          `${id}: the usage cards are not ordered by load, heaviest first`
-        );
         for (const name of ["Grok", "DeepSeek", "Cursor"]) {
           assert.equal(
-            await widget(name).count(),
+            await poolRow("Weekly and monthly", name).count(),
             0,
-            `${id}: the retired ${name} card is still on the page`
+            `${id}: the retired ${name} plan is still on the page`
           );
         }
-        await widget("Claude Code")
-          .getByText("+2% · £0.00 in 1h on runners", { exact: true })
-          .waitFor();
-        await widget("Claude Code")
-          .getByText("active · £180/mo · Yeo UX", { exact: true })
-          .waitFor();
-        await widget("Codex")
-          .getByText(
-            "downgrading · £200 -> £20/mo · Yeo UX · Down to Pro on 8 Dec",
-            { exact: true }
-          )
-          .waitFor();
         for (const text of [
           "Current £570/mo · After changes £200/mo",
           "Duplicate Ultra",
@@ -898,7 +857,7 @@ async function drive(browser, state, width, colorScheme, baseURL) {
           fullPage: true,
         });
         await record(
-          "usage: every plan card shows its reading, resets, burn, load and live runners, heaviest load first",
+          "usage: every weekly and monthly pool shows used against clock, time left and its provider link, soonest reset first",
           "usage-cards"
         );
       }
@@ -969,9 +928,12 @@ async function drive(browser, state, width, colorScheme, baseURL) {
             0,
             `${id}: the usage page still mentioned window buttons`
           );
-          await widget("Claude Code")
-            .getByText("+2% · £0.00 in 1h on runners", { exact: true })
-            .waitFor();
+          for (const line of [
+            "5 of 7 plans behind pace (48% of target)",
+            "Burn next: Google Claude/GPT (27h left) and Google Gemini (27h left).",
+          ]) {
+            await page.getByText(line, { exact: true }).waitFor();
+          }
           if (!wants("usage-cards")) {
             await page.screenshot({
               path: join(proof, `${id}-before.png`),
@@ -979,7 +941,7 @@ async function drive(browser, state, width, colorScheme, baseURL) {
             });
           }
           await record(
-            "usage: fixed 1h burn renders with no window picker buttons",
+            "usage: the verdict counts plans behind pace and Burn next names the two most urgent, with no window picker",
             "usage-burn"
           );
         }
@@ -1180,18 +1142,27 @@ async function drive(browser, state, width, colorScheme, baseURL) {
         await page
           .getByRole("heading", { name: "Usage", exact: true })
           .waitFor();
-        const card = widget("Claude Code");
-        await card.getByText("Windows", { exact: true }).click();
-        await card
-          .getByText("Weekly 67%", { exact: true })
-          .waitFor({ state: "visible" });
-        const opencode = widget("OpenCode");
-        await opencode.getByText("Windows", { exact: true }).click();
-        await opencode
-          .getByText("month 100%", { exact: true })
-          .waitFor({ state: "visible" });
+        const rows = [
+          ["Codex", ["25% / 88%", "0.6h · 125%/h"]],
+          ["OpenCode", ["1% / 72%", "1.4h · 71%/h"]],
+          ["Google Gemini", ["4% / 65%", "1.8h · 53%/h"]],
+          ["Google Claude/GPT", ["0% / 65%", "1.8h · 56%/h"]],
+          ["CommandCode", ["1% / 55%", "2.2h · 45%/h"]],
+        ];
+        for (const [name, readings] of rows) {
+          for (const reading of readings) {
+            await poolRow("5h windows", name)
+              .getByText(reading, { exact: true })
+              .waitFor();
+          }
+        }
+        assert.deepEqual(
+          await poolNames("5h windows"),
+          rows.map(([name]) => `${name} ↗`),
+          `${id}: the 5h rows are not ordered by soonest reset`
+        );
         await record(
-          "usage: open Windows and read the weekly and monthly readings",
+          "usage: every 5h window shows used against clock, time left and catch-up rate, soonest reset first",
           "usage-details"
         );
       }
@@ -1371,10 +1342,13 @@ async function drive(browser, state, width, colorScheme, baseURL) {
         await page.getByText("No plans yet.", { exact: true }).waitFor();
         assert.equal(
           await page
-            .getByRole("heading", { name: "Claude Code", exact: true })
+            .getByRole("link", {
+              name: "Open Claude Code usage page",
+              exact: true,
+            })
             .count(),
           0,
-          `${id}: a feed with no plan cards still drew a card`
+          `${id}: a feed with no plan cards still drew a plan row`
         );
         await record(
           "usage: a feed with no plan cards says so instead of an empty list",

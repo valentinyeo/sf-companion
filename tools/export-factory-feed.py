@@ -39,7 +39,8 @@ OPENCODE_AUTH_FILES = (
 )
 OPENCODE_MONTHLY_SECONDS = 30 * 24 * 3600
 OPENCODE_ANCHOR_MAX_AGE = 7 * 86400
-AGY_WEEK_SECONDS = 7 * 86400
+WEEK_SECONDS = 7 * 86400
+FIVE_HOUR_SECONDS = 5 * 3600
 AGY_TIMEOUT_SECONDS = 60
 AGY_PRINT_TIMEOUT = "45s"
 AGY_PERCENT = re.compile(r"^(\d{1,3})%$")
@@ -50,6 +51,7 @@ AGY_ROWS = {
     ("Claude and GPT models", "Five Hour Limit Remaining"): ("claude-gpt", "5h"),
 }
 AGY_WINDOWS = (
+    (("gemini", "week"), "gemini week"),
     (("gemini", "5h"), "gemini 5h"),
     (("claude-gpt", "week"), "claude/gpt week"),
     (("claude-gpt", "5h"), "claude/gpt 5h"),
@@ -111,6 +113,23 @@ def iso_timestamp(value):
 
 def number(value):
     return value if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) else None
+
+
+def window_progress(resets, length, now):
+    if resets is None:
+        return None, None
+    gone = max(0.0, 100 * (now - (resets - length)) / length)
+    return (round(gone, 1) if gone <= 100 else None), round(max(0.0, (resets - now) / 3600), 1)
+
+
+def window_reading(label, used, elapsed, remaining):
+    return {"label": label, "usedPct": used, "elapsedPct": elapsed, "remainingHours": remaining}
+
+
+def ladder_progress(window, now):
+    elapsed, resets = number(window.get("time_gone")), number(window.get("resets_at"))
+    return (round(elapsed, 1) if elapsed is not None and 0 <= elapsed <= 100 else None,
+            round(max(0.0, (resets - now) / 3600), 1) if resets is not None else None)
 
 
 def review_of(ub, plan, label):
@@ -244,14 +263,27 @@ def agy_usage():
     return parse_agy_usage(done.stdout) if done.returncode == 0 else {}
 
 
-def agy_reading():
+def agy_reading(now):
     rows = agy_usage()
     primary = rows.get(("gemini", "week"))
     if primary is None:
         return None
     return {"usedPct": primary["usedPct"], "resetsAt": primary["resetsAt"],
-            "windows": [{"label": label, "usedPct": rows[key]["usedPct"]}
+            "windows": [window_reading(label, rows[key]["usedPct"], *window_progress(
+                            rows[key]["resetsAt"], WEEK_SECONDS if key[1] == "week" else FIVE_HOUR_SECONDS, now))
                         for key, label in AGY_WINDOWS if key in rows]}
+
+
+def commandcode_five_hour(entry, now):
+    windows = entry.get("windows")
+    five_hour = windows.get("fiveHour") if isinstance(windows, dict) else None
+    if not isinstance(five_hour, dict):
+        return []
+    cap, used, reset_ms = (number(five_hour.get(field)) for field in ("cap", "used", "resetAt"))
+    if cap is None or cap <= 0 or used is None or used < 0 or reset_ms is None or reset_ms / 1000 <= now:
+        return []
+    return [window_reading("5h", min(100.0, used / cap * 100),
+                           *window_progress(reset_ms / 1000, FIVE_HOUR_SECONDS, now))]
 
 
 def commandcode_reading(credits, now):
@@ -264,7 +296,10 @@ def commandcode_reading(credits, now):
     used = max(0.0, COMMANDCODE_MONTHLY_CREDITS - remaining)
     used_pct = min(100.0, used / COMMANDCODE_MONTHLY_CREDITS * 100)
     gone_pct = max(0.0, min(100.0, (now - start) / (end - start) * 100))
+    elapsed, hours = window_progress(end, end - start, now)
     return {"usedPct": used_pct, "paceDelta": used_pct - gone_pct, "resetsAt": end,
+            "elapsedPct": elapsed, "remainingHours": hours,
+            "windows": [window_reading("month", used_pct, elapsed, hours)] + commandcode_five_hour(entry, now),
             "note": f"{remaining:g}/{COMMANDCODE_MONTHLY_CREDITS:g} monthly credits left "
                     f"(~${remaining * 100 / COMMANDCODE_MONTHLY_CREDITS:.2f} Flash usage)"}
 
@@ -306,17 +341,19 @@ def opencode_usage_api(now):
     windows = []
     monthly_pct = None
     monthly_resets = None
-    for api_field, label in (("monthly", "month"), ("weekly", "week"), ("rolling", "5h")):
+    for api_field, label, length in (("monthly", "month", OPENCODE_MONTHLY_SECONDS),
+                                     ("weekly", "week", WEEK_SECONDS), ("rolling", "5h", FIVE_HOUR_SECONDS)):
         entry = usage.get(api_field)
         if not isinstance(entry, dict):
             continue
         pct = number(entry.get("percent"))
         if pct is None or not 0 <= pct <= 100:
             continue
-        windows.append({"label": label, "usedPct": pct})
+        resets = iso_timestamp(entry.get("resetsAt"))
+        windows.append(window_reading(label, pct, *window_progress(resets, length, now)))
         if api_field == "monthly":
             monthly_pct = pct
-            monthly_resets = iso_timestamp(entry.get("resetsAt"))
+            monthly_resets = resets
     if monthly_pct is None:
         return None
     delta = None
@@ -616,7 +653,7 @@ def usage_part(ub, g, now):
     opencode_api = opencode_usage_api(now)
     opencode_history = opencode_reading()
     opencode_credit = opencode_console_credit(now) or opencode_history
-    antigravity = agy_reading()
+    antigravity = agy_reading(now)
     limits = read_json(TOKEN_LADDER_LIMITS)
     credits = read_json(TOKEN_LADDER_CREDITS)
     vercel = vercel_reading(now, credits)
@@ -638,6 +675,7 @@ def usage_part(ub, g, now):
         delta = used - time_gone if used is not None and time_gone is not None else None
         resets = number(week.get("resets_at"))
         resets_text = None
+        elapsed, remaining_hours = ladder_progress(week, now)
         note = antigravity_note(pools) if plan == "antigravity" else None
         windows = []
         if plan == "opencode":
@@ -646,6 +684,7 @@ def usage_part(ub, g, now):
                 delta = opencode_api["paceDelta"]
                 resets = opencode_api["resetsAt"]
                 windows = opencode_api["windows"]
+                elapsed, remaining_hours = window_progress(resets, OPENCODE_MONTHLY_SECONDS, now)
                 if used >= 100 and opencode_credit is not None:
                     note = f"Prepaid credit: ${opencode_credit[0]:.2f} left"
                 elif used >= 100 and opencode_estimate is not None:
@@ -661,9 +700,10 @@ def usage_part(ub, g, now):
             used = antigravity["usedPct"]
             resets = antigravity["resetsAt"]
             windows = antigravity["windows"]
+            elapsed, remaining_hours = window_progress(resets, WEEK_SECONDS, now)
             note = None
             if used is not None and resets is not None:
-                gone = 100 * (now - (resets - AGY_WEEK_SECONDS)) / AGY_WEEK_SECONDS
+                gone = 100 * (now - (resets - WEEK_SECONDS)) / WEEK_SECONDS
                 if 0 <= gone <= 100:
                     delta = used - gone
         if plan == "commandcode":
@@ -672,10 +712,13 @@ def usage_part(ub, g, now):
                 used, delta = commandcode["usedPct"], commandcode["paceDelta"]
                 resets = commandcode["resetsAt"]
                 note = commandcode["note"]
+                windows = commandcode["windows"]
+                elapsed, remaining_hours = commandcode["elapsedPct"], commandcode["remainingHours"]
         if plan == "vercel" and vercel is not None:
             used, delta = vercel["usedPct"], vercel["paceDelta"]
             resets = vercel["resetsAt"]
             note = vercel["note"]
+            elapsed, remaining_hours = window_progress(resets, TOKEN_PASS_CYCLE_SECONDS, now)
         skip = skip_of(limits, plan, now)
         if used is not None and resets is not None:
             try:
@@ -687,13 +730,14 @@ def usage_part(ub, g, now):
                 window = reading.get(key)
                 value = number(window.get("used")) if isinstance(window, dict) else None
                 if value is not None and 0 <= value <= 100:
-                    windows.append({"label": window_label, "usedPct": value})
+                    windows.append(window_reading(window_label, value, *ladder_progress(window, now)))
         age = max(0, int((now - credit[2]) / 60)) if credit else None
         age_text = f"{age // 60}h ago" if age is not None and age >= 60 else f"{age}m ago"
         runners = sum(groups.get(plan, {}).values()) if groups is not None else None
         plan_chats = 0
         if plan in ROSTER_PLANS:
             plan_chats = chats.get(plan, 0) if chats is not None else None
+        percent_mode = credit is None and used is not None
         tone = ub.tone(delta).strip() or "plain"
         if plan == "openrouter" and credit is not None and credit[0] <= 0:
             tone = "hot"
@@ -705,6 +749,8 @@ def usage_part(ub, g, now):
             "usedPct": used,
             "resetsText": resets_text,
             "paceDelta": delta,
+            "elapsedPct": elapsed if percent_mode else None,
+            "remainingHours": remaining_hours if percent_mode else None,
             "tone": tone,
             "creditUsd": credit[0] if credit else None,
             "creditSubLabel": credit_sub_label,
@@ -762,6 +808,11 @@ def validate(feed):
     def is_num(v):
         return isinstance(v, (int, float)) and not isinstance(v, bool)
 
+    def progress_ok(entry, where):
+        elapsed, remaining = entry.get("elapsedPct"), entry.get("remainingHours")
+        ok(elapsed is None or (is_num(elapsed) and 0 <= elapsed <= 100), f"{where}.elapsedPct: needs 0 to 100 or null")
+        ok(remaining is None or (is_num(remaining) and remaining >= 0), f"{where}.remainingHours: needs hours of 0 or more, or null")
+
     def is_iso(v):
         if not isinstance(v, str) or not v.endswith("Z"):
             return False
@@ -796,7 +847,7 @@ def validate(feed):
     ok(isinstance(cards, list), "usage.cards: needs an array")
     for i, card in enumerate(cards if isinstance(cards, list) else []):
         where = f"usage.cards[{i}]"
-        ok(set(card) == {"plan", "name", "primaryWindow", "mode", "usedPct", "resetsText", "paceDelta", "tone", "creditUsd",
+        ok(set(card) - {"elapsedPct", "remainingHours"} == {"plan", "name", "primaryWindow", "mode", "usedPct", "resetsText", "paceDelta", "tone", "creditUsd",
                          "creditSubLabel", "creditReadAt", "creditAsOf", "windows", "runnersText", "runnersLive", "reviewer",
                          "note", "skip", "loadText"},
            f"{where}: field set does not match the contract")
@@ -808,6 +859,7 @@ def validate(feed):
         ok(card.get("usedPct") is None or (is_num(card["usedPct"]) and 0 <= card["usedPct"] <= 100), f"{where}.usedPct: needs 0 to 100 or null")
         ok(card.get("resetsText") is None or isinstance(card["resetsText"], str), f"{where}.resetsText: needs text or null")
         ok(card.get("paceDelta") is None or is_num(card["paceDelta"]), f"{where}.paceDelta: needs a signed number or null")
+        progress_ok(card, where)
         ok(card.get("tone") in TONE_ENUM, f"{where}.tone: needs plain, warm or hot")
         ok(card.get("creditUsd") is None or is_num(card["creditUsd"]), f"{where}.creditUsd: needs dollars or null")
         ok(card.get("creditSubLabel") is None or card["creditSubLabel"] in CREDIT_LABELS,
@@ -817,7 +869,9 @@ def validate(feed):
            f"{where}.creditAsOf: needs ' · as of HH:MM' or null")
         ok(isinstance(card.get("windows"), list), f"{where}.windows: needs an array")
         for j, w in enumerate(card.get("windows") or []):
-            ok(set(w) == {"label", "usedPct"}, f"{where}.windows[{j}]: needs exactly label and usedPct")
+            ok(set(w) - {"elapsedPct", "remainingHours"} == {"label", "usedPct"},
+               f"{where}.windows[{j}]: needs label and usedPct, with optional elapsedPct and remainingHours")
+            progress_ok(w, f"{where}.windows[{j}]")
             ok(isinstance(w.get("label"), str) and w["label"], f"{where}.windows[{j}].label: needs text")
             ok(w.get("usedPct") is None or (is_num(w["usedPct"]) and 0 <= w["usedPct"] <= 100), f"{where}.windows[{j}].usedPct: needs 0 to 100 or null")
         ok(isinstance(card.get("runnersText"), str) and card["runnersText"], f"{where}.runnersText: needs text")
@@ -841,8 +895,8 @@ def validate(feed):
             ok(card.get("creditUsd") is None, f"{where}: percent mode has no creditUsd")
         if card.get("mode") == "credit":
             ok(is_num(card.get("creditUsd")) and is_iso(card.get("creditReadAt")), f"{where}: credit mode needs creditUsd and creditReadAt")
-        if card.get("plan") not in ("claude", "codex", "opencode", "antigravity"):
-            ok(card.get("windows") == [], f"{where}.windows: empty outside Claude, Codex, OpenCode or Antigravity")
+        if card.get("plan") not in ("claude", "codex", "opencode", "antigravity", "commandcode"):
+            ok(card.get("windows") == [], f"{where}.windows: empty outside Claude, Codex, OpenCode, Antigravity or CommandCode")
     burn = usage["burn"]
     ok(isinstance(burn, dict), "usage.burn: needs an object")
     for window, per_plan in (burn if isinstance(burn, dict) else {}).items():

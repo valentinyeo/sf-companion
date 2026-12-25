@@ -2,7 +2,26 @@ import * as stylex from "@stylexjs/stylex";
 
 import { reader, state, surface } from "./tokens.stylex.js";
 
+const NARROW = "@media (max-width: 640px)";
+
 export const factoryStyles = stylex.create({
+  balance: {
+    color: surface.muted,
+    fontSize: reader.fontSmall,
+    minWidth: 0,
+    overflowWrap: "anywhere",
+  },
+  balanceRow: {
+    alignItems: "baseline",
+    borderBlockEndColor: surface.line,
+    borderBlockEndStyle: "solid",
+    borderBlockEndWidth: 1,
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "0.35rem 1.25rem",
+    justifyContent: "space-between",
+    paddingBlock: "0.6rem",
+  },
   bar: (width: number) => ({
     backgroundColor: surface.muted,
     height: "0.375rem",
@@ -55,45 +74,11 @@ export const factoryStyles = stylex.create({
     tableLayout: "fixed",
     width: "100%",
   },
-  bigValue: {
-    fontSize: reader.fontBig,
-    marginBlock: 0,
-  },
-  bigValueHot: { color: state.hot },
-  bigValueWarm: { color: state.warm },
-  card: {
-    borderColor: surface.line,
-    borderRadius: surface.radius,
-    borderStyle: "solid",
-    borderWidth: 1,
-    display: "grid",
-    gap: reader.spaceTight,
-    padding: reader.spaceSmall,
-  },
-  cardLink: {
-    color: "inherit",
-    textDecorationLine: "none",
-    ":focus-visible": { textDecorationLine: "underline" },
-    ":hover": { textDecorationLine: "underline" },
-  },
-  cardName: {
-    fontSize: reader.fontSize,
-    marginBlock: 0,
-  },
-  cardTop: {
-    alignItems: "baseline",
-    display: "flex",
-    flexWrap: "wrap",
-    gap: "0.5rem",
-    justifyContent: "space-between",
-  },
-  cards: {
-    display: "grid",
-    gap: reader.spaceSmall,
-    gridTemplateColumns: "repeat(auto-fit, minmax(24ch, 1fr))",
-    listStyle: "none",
-    marginBlock: 0,
-    paddingInlineStart: 0,
+  coachLead: { color: "CanvasText", fontWeight: 600 },
+  coachLine: {
+    color: surface.muted,
+    fontSize: reader.fontSmall,
+    marginBlock: "0.35rem 0",
   },
   cue: {
     fontSize: reader.fontTiny,
@@ -103,12 +88,15 @@ export const factoryStyles = stylex.create({
   cueHot: { color: state.hot },
   cueOk: { color: state.ok },
   cueWarm: { color: state.warm },
-  details: {
-    fontSize: reader.fontSmall,
+  fillBad: { backgroundColor: state.bad },
+  fillHot: { backgroundColor: state.hot },
+  fillOk: { backgroundColor: state.ok },
+  fillWarm: { backgroundColor: state.warm },
+  lagBad: {
+    backgroundImage: `repeating-linear-gradient(-45deg, color-mix(in srgb, ${state.bad} 34%, transparent) 0 4px, color-mix(in srgb, ${state.bad} 8%, transparent) 4px 8px)`,
   },
-  loadLine: {
-    fontSize: reader.fontSize,
-    marginBlock: 0,
+  lagWarm: {
+    backgroundImage: `repeating-linear-gradient(-45deg, color-mix(in srgb, ${state.warm} 34%, transparent) 0 4px, color-mix(in srgb, ${state.warm} 8%, transparent) 4px 8px)`,
   },
   meta: {
     color: surface.muted,
@@ -118,10 +106,84 @@ export const factoryStyles = stylex.create({
     gap: "0.5ch",
     marginBlock: 0,
   },
-  reset: {
+  needleAt: (position: number) => ({ left: `${position}%` }),
+  paceNeedle: {
+    backgroundColor: "currentColor",
+    bottom: "-3px",
+    position: "absolute",
+    top: "-3px",
+    transform: "translateX(-50%)",
+    width: "2px",
+  },
+  paceSegment: {
+    bottom: 0,
+    position: "absolute",
+    top: 0,
+  },
+  paceTrack: {
+    backgroundColor: surface.wash,
+    gridColumn: { default: "auto", [NARROW]: "1 / -1" },
+    height: "0.5rem",
+    minWidth: 0,
+    order: { default: 0, [NARROW]: 3 },
+    position: "relative",
+  },
+  poolHeading: {
     color: surface.muted,
     fontSize: reader.fontSmall,
+    marginBlock: "0 0.5rem",
+  },
+  poolList: {
+    borderBlockStartColor: surface.line,
+    borderBlockStartStyle: "solid",
+    borderBlockStartWidth: 1,
+    listStyle: "none",
     marginBlock: 0,
+    paddingInlineStart: 0,
+  },
+  poolName: {
+    fontWeight: 600,
+    minWidth: 0,
+  },
+  poolPercent: {
+    color: surface.muted,
+    fontSize: reader.fontSmall,
+    fontVariantNumeric: "tabular-nums",
+    order: { default: 0, [NARROW]: 2 },
+    textAlign: "end",
+    whiteSpace: "nowrap",
+  },
+  poolRate: { fontWeight: 600 },
+  poolRow: {
+    alignItems: "center",
+    borderBlockEndColor: surface.line,
+    borderBlockEndStyle: "solid",
+    borderBlockEndWidth: 1,
+    display: "grid",
+    gap: { default: "0.35rem 1.25rem", [NARROW]: "0.3rem 0.75rem" },
+    gridTemplateColumns: {
+      default: "minmax(0, 1.4fr) minmax(0, 1.5fr) 10ch 14ch",
+      [NARROW]: "minmax(0, 1fr) auto",
+    },
+    paddingBlock: "0.6rem",
+  },
+  poolSection: { marginBlockStart: reader.spaceSection },
+  poolTag: { color: surface.muted, fontWeight: 400 },
+  poolTail: {
+    color: surface.muted,
+    fontSize: reader.fontSmall,
+    fontVariantNumeric: "tabular-nums",
+    gridColumn: { default: "auto", [NARROW]: "1 / -1" },
+    order: { default: 0, [NARROW]: 4 },
+    textAlign: { default: "end", [NARROW]: "start" },
+    whiteSpace: "nowrap",
+  },
+  poolUsed: { fontWeight: 700 },
+  providerLink: {
+    color: "inherit",
+    textDecorationLine: "none",
+    ":focus-visible": { textDecorationLine: "underline" },
+    ":hover": { textDecorationLine: "underline" },
   },
   small: {
     color: surface.muted,
@@ -160,8 +222,14 @@ export const factoryStyles = stylex.create({
     marginBlock: reader.spaceTight,
     paddingInlineStart: 0,
   },
-  windowsList: {
-    marginBlock: reader.spaceTight,
-    paddingInlineStart: "2ch",
+  span: (start: number, width: number) => ({
+    left: `${start}%`,
+    width: `${width}%`,
+  }),
+  verdict: {
+    fontSize: "1.35rem",
+    fontWeight: 700,
+    lineHeight: 1.25,
+    marginBlock: "1.5rem 0",
   },
 });

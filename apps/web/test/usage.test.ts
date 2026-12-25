@@ -18,8 +18,6 @@ import { SiteRoute } from "../src/features/route.js";
 
 const fixturePath = "content/feed/factory.json";
 
-const head = (name: string) => role("heading", { name });
-
 const link = (name: string) =>
   role("link", { name: `Open ${name} usage page` });
 
@@ -162,9 +160,9 @@ const subscriptionFixture = [
 
 describe("usage page", () => {
   it.effect(
-    "shows one card per plan with fixed 1h burn, load, live runners, and no window picker",
+    "paces a legacy feed from its pace delta and keeps plans without a percent",
     () =>
-      Effect.gen(function* showCards() {
+      Effect.gen(function* showLegacyFeed() {
         const feed = yield* decodeFeed(fixturePath, JSON.stringify(usageFeed));
 
         scene(
@@ -177,41 +175,96 @@ describe("usage page", () => {
           ),
           expectElement(role("heading", { name: "Usage" })).toExist(),
           expectElement(role("group", { name: "Usage window" })).not.toExist(),
+          expectElement(text("All plans on pace (110% of target)")).toExist(),
           expectElement(
-            text("The buttons change the burn window only.", { exact: false })
-          ).not.toExist(),
-          expectElement(text("Fixture Plan")).toExist(),
-          expectElement(text("67%")).toExist(),
-          expectElement(text("+13.2 vs pace · over pace")).toExist(),
-          expectElement(text("resets Sun 18:00")).toExist(),
-          expectElement(text("+2% · £0.00 in 1h on runners")).toExist(),
-          expectElement(text("OpenCode")).toExist(),
-          expectElement(
-            role("link", { name: "Open OpenCode usage page" })
+            text("Every pool is on track to finish near 100%.")
           ).toExist(),
-          expectElement(text("$6.20 left")).toExist(),
-          expectElement(text("estimate · as of 1h ago")).toExist(),
-          expectElement(text("2 DeepSeek 4.1 Flash medium")).toExist(),
-          expectElement(text("41 chats · 3 runners")).toExist(),
-          expectElement(text("2 runners")).toExist(),
+          expectElement(
+            role("heading", { name: "Weekly and monthly" })
+          ).toExist(),
+          expectElement(role("heading", { name: "5h windows" })).not.toExist(),
+          expectElement(
+            role("img", { name: "Fixture Plan 67% burned of 54% elapsed" })
+          ).toExist(),
+          expectElement(text("67% / 54%")).toExist(),
+          expectElement(text("no 5h cap")).toExist(),
+          expectElement(text("Sun 18:00")).toExist(),
+          expectElement(text("$6.20 left (estimate)")).toExist(),
           expectElement(text("idle")).toExist(),
-          expectElement(text("inactive")).not.toExist(),
           expectElement(text(/^Updated /u)).not.toExist(),
-          expectElement(text("Weekly 67%")).toExist(),
           expectElement(text("29 / day · 87 / week")).not.toExist()
         );
       })
   );
 
   it.effect(
-    "shows a subscription state on matching cards and one subscriptions overview",
+    "names the two most urgent pools and splits both Google pools",
     () =>
-      Effect.gen(function* showSubscriptions() {
+      Effect.gen(function* showCoach() {
+        const base = usageFeed.usage.cards[0];
+
         const feed = yield* decodeFeed(
           fixturePath,
           JSON.stringify({
             ...usageFeed,
-            usage: { ...usageFeed.usage, subscriptions: subscriptionFixture },
+            usage: {
+              ...usageFeed.usage,
+              cards: [
+                {
+                  ...base,
+                  elapsedPct: 73,
+                  name: "Claude",
+                  remainingHours: 45.6,
+                  usedPct: 6,
+                  windows: [
+                    {
+                      elapsedPct: 73,
+                      label: "week",
+                      remainingHours: 45.6,
+                      usedPct: 6,
+                    },
+                  ],
+                },
+                {
+                  ...base,
+                  elapsedPct: 82,
+                  name: "Codex",
+                  plan: "codex",
+                  remainingHours: 30.6,
+                  usedPct: 52,
+                  windows: [
+                    {
+                      elapsedPct: 88,
+                      label: "5h",
+                      remainingHours: 0.6,
+                      usedPct: 25,
+                    },
+                  ],
+                },
+                {
+                  ...base,
+                  elapsedPct: 84,
+                  name: "Antigravity",
+                  plan: "antigravity",
+                  remainingHours: 27.4,
+                  usedPct: 80,
+                  windows: [
+                    {
+                      elapsedPct: 84,
+                      label: "gemini week",
+                      remainingHours: 27.4,
+                      usedPct: 80,
+                    },
+                    {
+                      elapsedPct: 84,
+                      label: "claude/gpt week",
+                      remainingHours: 27.4,
+                      usedPct: 0,
+                    },
+                  ],
+                },
+              ],
+            },
           })
         );
 
@@ -223,24 +276,118 @@ describe("usage page", () => {
               Option.some(feed)
             )
           ),
-          expectElement(role("heading", { name: "Subscriptions" })).toExist(),
-          expectElement(text("active · £180/mo · Yeo UX")).toExist(),
           expectElement(
-            text("downgrading · £200 -> £20/mo · Yeo UX · Down to Pro on 8 Dec")
+            text("3 of 4 plans behind pace (42% of target)")
           ).toExist(),
           expectElement(
-            text("cancelling · £190 -> £0/mo · Yeo UX · Ends 30 Dec")
+            text(
+              "Burn next: Google Claude/GPT (27h left) and Claude (46h left, no 5h cap)."
+            )
           ).toExist(),
-          expectElement(
-            text("Current £760/mo · After changes £200/mo")
-          ).toExist(),
-          expectElement(text("Duplicate Ultra")).toExist(),
-          expectElement(text("£190 -> £0/mo")).toExist(),
-          expectElement(text("2026-12-30")).toExist(),
-          expectElement(text("Billed to")).toExist(),
-          expectElement(text("Change or renewal")).toExist()
+          expectElement(role("heading", { name: "5h windows" })).toExist(),
+          expectElement(text("0.6h · 125%/h")).toExist(),
+          expectElement(text("31h · 1.6%/h")).toExist(),
+          expectElement(text("80% / 84%")).toExist(),
+          expectElement(text("0% / 84%")).toExist(),
+          expectElement(link("Google Gemini")).toExist(),
+          expectElement(link("Google Claude/GPT")).toExist(),
+          expectElement(link("Antigravity")).not.toExist()
         );
       })
+  );
+
+  it.effect("keeps the note of a plan whose quota is unknown", () =>
+    Effect.gen(function* showNote() {
+      const note = "Quota used up at 2026-11-24T00:46:05Z · limit unknown";
+
+      const feed = yield* decodeFeed(
+        fixturePath,
+        JSON.stringify({
+          ...usageFeed,
+          usage: {
+            ...usageFeed.usage,
+            cards: [
+              {
+                ...usageFeed.usage.cards[2],
+                name: "Antigravity",
+                note,
+                plan: "antigravity",
+              },
+            ],
+          },
+        })
+      );
+
+      scene(
+        { update, view },
+        given(
+          initialModel(
+            { items: [], route: SiteRoute.Usage() },
+            Option.some(feed)
+          )
+        ),
+        expectElement(text(note)).toExist(),
+        expectElement(link("Antigravity")).toExist(),
+        expectElement(text(/of target/u)).not.toExist()
+      );
+    })
+  );
+
+  it.effect("says so when the feed carries no plans", () =>
+    Effect.gen(function* showNoPlans() {
+      const feed = yield* decodeFeed(
+        fixturePath,
+        JSON.stringify({
+          ...usageFeed,
+          usage: { ...usageFeed.usage, cards: [] },
+        })
+      );
+
+      scene(
+        { update, view },
+        given(
+          initialModel(
+            { items: [], route: SiteRoute.Usage() },
+            Option.some(feed)
+          )
+        ),
+        expectElement(text("No plans yet.")).toExist(),
+        expectElement(
+          role("heading", { name: "Weekly and monthly" })
+        ).not.toExist()
+      );
+    })
+  );
+
+  it.effect("shows one subscriptions overview", () =>
+    Effect.gen(function* showSubscriptions() {
+      const feed = yield* decodeFeed(
+        fixturePath,
+        JSON.stringify({
+          ...usageFeed,
+          usage: { ...usageFeed.usage, subscriptions: subscriptionFixture },
+        })
+      );
+
+      scene(
+        { update, view },
+        given(
+          initialModel(
+            { items: [], route: SiteRoute.Usage() },
+            Option.some(feed)
+          )
+        ),
+        expectElement(role("heading", { name: "Subscriptions" })).toExist(),
+        expectElement(
+          text("Current £760/mo · After changes £200/mo")
+        ).toExist(),
+        expectElement(text("Duplicate Ultra")).toExist(),
+        expectElement(text("£190 -> £0/mo")).toExist(),
+        expectElement(text("2026-12-30")).toExist(),
+        expectElement(text("Billed to")).toExist(),
+        expectElement(text("Change or renewal")).toExist()
+      );
+    })
   );
 
   it.effect(
@@ -303,7 +450,7 @@ describe("usage page", () => {
     })
   );
 
-  it.effect("links each card heading to that plan's own usage page", () =>
+  it.effect("links each row to that plan's own usage page", () =>
     Effect.gen(function* linkHeadings() {
       const linked = [
         ["claude", "Claude Code", "https://claude.ai/new#settings/usage"],
@@ -346,15 +493,7 @@ describe("usage page", () => {
             Option.some(feed)
           )
         ),
-        expectElement(head("Claude Code")).toHaveText("Claude Code ↗"),
-        expectElement(head("Codex")).toHaveText("Codex ↗"),
-        expectElement(head("Vercel Token Pass")).toHaveText(
-          "Vercel Token Pass ↗"
-        ),
-        expectElement(head("OpenCode")).toHaveText("OpenCode ↗"),
-        expectElement(head("Antigravity")).toHaveText("Antigravity ↗"),
-        expectElement(head("CommandCode")).toHaveText("CommandCode ↗"),
-        expectElement(head("OpenRouter")).toHaveText("OpenRouter ↗"),
+        expectElement(link("Claude Code")).toHaveText("Claude Code ↗"),
         expectElement(link("Claude Code")).toHaveAttr(
           "href",
           "https://claude.ai/new#settings/usage"
