@@ -856,10 +856,9 @@ async function drive(browser, state, width, colorScheme, baseURL) {
             .waitFor();
         }
         await page
-          .getByText(
-            "$585 measured API value from £380/mo paid (1.2x)",
-            { exact: true }
-          )
+          .getByText("$585 measured API value from £380/mo paid (1.2x)", {
+            exact: true,
+          })
           .waitFor();
         assert.deepEqual(
           await page
