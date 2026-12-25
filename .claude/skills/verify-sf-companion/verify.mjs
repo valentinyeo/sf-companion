@@ -784,12 +784,12 @@ async function drive(browser, state, width, colorScheme, baseURL) {
           .getByRole("heading", { name: "Usage", exact: true })
           .waitFor();
         const rows = [
-          ["Google Gemini", ["6% / 84%", "27h · 3.4%/h"]],
-          ["Google Claude/GPT", ["0% / 84%", "27h · 3.6%/h"]],
-          ["Codex", ["52% / 82%", "31h · 1.6%/h"]],
-          ["Claude Code", ["6% / 73%", "46h · 2.1%/h", "no 5h cap"]],
-          ["OpenCode", ["45% / 83%", "5d · 0.4%/h", "mo"]],
-          ["CommandCode", ["5% / 5%", "28d", "mo"]],
+          ["Google Gemini", ["6% / 84%", "27h left · 3.4%/h"]],
+          ["Google Claude/GPT", ["0% / 84%", "27h left · 3.6%/h"]],
+          ["Codex", ["52% / 82%", "31h left · 1.6%/h"]],
+          ["Claude Code", ["6% / 73%", "46h left · 2.1%/h", "no 5h cap"]],
+          ["OpenCode", ["45% / 83%", "5d left · 0.4%/h", "mo"]],
+          ["CommandCode", ["5% / 5%", "28d left", "mo"]],
           ["Vercel Token Pass", ["81% / 67%", "5 Dec", "mo"]],
           ["OpenRouter", ["-$0.20 left"]],
         ];
@@ -1177,11 +1177,11 @@ async function drive(browser, state, width, colorScheme, baseURL) {
           .getByRole("heading", { name: "Usage", exact: true })
           .waitFor();
         const rows = [
-          ["Codex", ["25% / 88%", "0.6h · 125%/h"]],
-          ["OpenCode", ["1% / 72%", "1.4h · 71%/h"]],
-          ["Google Gemini", ["4% / 65%", "1.8h · 53%/h"]],
-          ["Google Claude/GPT", ["0% / 65%", "1.8h · 56%/h"]],
-          ["CommandCode", ["1% / 55%", "2.2h · 45%/h"]],
+          ["Codex", ["25% / 88%", "36m left · 125%/h"]],
+          ["OpenCode", ["1% / 72%", "1.4h left · 71%/h"]],
+          ["Google Gemini", ["4% / 65%", "1.8h left · 53%/h"]],
+          ["Google Claude/GPT", ["0% / 65%", "1.8h left · 56%/h"]],
+          ["CommandCode", ["1% / 55%", "2.2h left · 45%/h"]],
         ];
         for (const [name, readings] of rows) {
           for (const reading of readings) {
