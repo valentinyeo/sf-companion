@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DateTime, Effect, Exit, Option } from "effect";
+import { DateTime, Effect, Exit, Option, Schema } from "effect";
 import {
   expect as expectElement,
   given,
@@ -12,7 +12,9 @@ import {
 import { Message } from "../src/client/app/message.js";
 import { initialModel } from "../src/client/app/model.js";
 import { update } from "../src/client/app/update.js";
+import { BurnReport } from "../src/content/burn.js";
 import { decodeFeed } from "../src/content/feed.js";
+import { valueVsSpend } from "../src/content/plan-value.js";
 import { view } from "../src/features/page.js";
 import { SiteRoute } from "../src/features/route.js";
 
@@ -158,7 +160,237 @@ const subscriptionFixture = [
   },
 ];
 
+const reportRow = {
+  account: "fixture account",
+  attribution: "unknown",
+  cacheRead: 0,
+  cacheWrite: 0,
+  chat: "Fixture chat",
+  chatId: "fixture-chat",
+  hour: "2026-11-14T00:00:00Z",
+  input: 10,
+  listCostUsd: 100,
+  model: "fixture-model",
+  output: 1,
+  plan: "claude",
+  requests: 1,
+  ticket: "unassigned",
+  tokensKnown: true,
+};
+
+const reportFixture = {
+  generatedAt: usageFeed.generatedAt,
+  notes: [],
+  plans: [],
+  rows: [
+    { ...reportRow, listCostUsd: 357.2 },
+    { ...reportRow, hour: "2026-10-16T01:00:00Z", plan: "claude (Hetzner)" },
+    { ...reportRow, hour: "2026-10-16T00:00:00Z", listCostUsd: 9000 },
+    { ...reportRow, listCostUsd: 127, plan: "opencode" },
+    { ...reportRow, listCostUsd: null, plan: "opencode" },
+    { ...reportRow, listCostUsd: null, plan: "antigravity" },
+    { ...reportRow, listCostUsd: 5000, plan: "commandcode" },
+  ],
+};
+
+const [claudeSubscription, openCodeSubscription, , cancelledSubscription] =
+  subscriptionFixture;
+
+const valueSubscriptions = [
+  {
+    ...claudeSubscription,
+    id: "ultra",
+    monthlyGbp: 30,
+    name: "Google AI Ultra",
+    plan: "antigravity",
+  },
+  openCodeSubscription,
+  claudeSubscription,
+  cancelledSubscription,
+];
+
+const decodeReport = Schema.decodeUnknownEffect(BurnReport);
+
+const valueHeading = role("heading", { name: "Value vs spend (30d)" });
+
 describe("usage page", () => {
+  it.effect("compares 30 days of API value with what each plan costs", () =>
+    Effect.gen(function* showValue() {
+      const feed = yield* decodeFeed(
+        fixturePath,
+        JSON.stringify({
+          ...usageFeed,
+          usage: {
+            ...usageFeed.usage,
+            report: reportFixture,
+            subscriptions: valueSubscriptions,
+          },
+        })
+      );
+
+      scene(
+        { update, view },
+        given(
+          initialModel(
+            { items: [], route: SiteRoute.Usage() },
+            Option.some(feed)
+          )
+        ),
+        expectElement(valueHeading).toExist(),
+        expectElement(
+          text(
+            "$584 measured API value from £410/mo paid (1.1x) · excludes unmeasured plans"
+          )
+        ).toExist(),
+        expectElement(role("columnheader", { name: "Paid" })).toExist(),
+        expectElement(
+          role("columnheader", { name: "30d API value" })
+        ).toExist(),
+        expectElement(role("columnheader", { name: "Return" })).toExist(),
+        expectElement(text("$457")).toExist(),
+        expectElement(text("2.0x")).toExist(),
+        expectElement(text("$127+")).toExist(),
+        expectElement(text("0.5x")).toExist(),
+        expectElement(text("unmeasured")).toExist()
+      );
+
+      const report = yield* decodeReport(reportFixture);
+      const value = valueVsSpend(report, feed.usage.subscriptions ?? []);
+
+      expect(value.plans.map((plan) => plan.name)).toEqual([
+        "Claude Code",
+        "OpenCode",
+        "Google AI Ultra",
+      ]);
+    })
+  );
+
+  it.effect("counts a plan's value once when two subscriptions share it", () =>
+    Effect.gen(function* countOnce() {
+      const feed = yield* decodeFeed(
+        fixturePath,
+        JSON.stringify({
+          ...usageFeed,
+          usage: {
+            ...usageFeed.usage,
+            report: reportFixture,
+            subscriptions: [
+              claudeSubscription,
+              { ...claudeSubscription, id: "claude-second" },
+            ],
+          },
+        })
+      );
+
+      scene(
+        { update, view },
+        given(
+          initialModel(
+            { items: [], route: SiteRoute.Usage() },
+            Option.some(feed)
+          )
+        ),
+        expectElement(
+          text("$457 measured API value from £360/mo paid (1.0x)")
+        ).toExist()
+      );
+    })
+  );
+
+  it.effect(
+    "keeps a cancelling plan's row but leaves it out of the total",
+    () =>
+      Effect.gen(function* showCancelling() {
+        const feed = yield* decodeFeed(
+          fixturePath,
+          JSON.stringify({
+            ...usageFeed,
+            usage: {
+              ...usageFeed.usage,
+              report: reportFixture,
+              subscriptions: [
+                { ...cancelledSubscription, status: "cancelling" },
+                claudeSubscription,
+              ],
+            },
+          })
+        );
+
+        scene(
+          { update, view },
+          given(
+            initialModel(
+              { items: [], route: SiteRoute.Usage() },
+              Option.some(feed)
+            )
+          ),
+          expectElement(text("unmeasured")).toExist(),
+          expectElement(
+            text("$457 measured API value from £180/mo paid (2.0x)")
+          ).toExist()
+        );
+      })
+  );
+
+  it.effect.each([
+    { subscriptions: valueSubscriptions },
+    { report: reportFixture },
+    { report: reportFixture, subscriptions: [cancelledSubscription] },
+  ])("hides value vs spend without both usage and a paid plan", (blocks) =>
+    Effect.gen(function* hideValue() {
+      const feed = yield* decodeFeed(
+        fixturePath,
+        JSON.stringify({
+          ...usageFeed,
+          usage: { ...usageFeed.usage, ...blocks },
+        })
+      );
+
+      scene(
+        { update, view },
+        given(
+          initialModel(
+            { items: [], route: SiteRoute.Usage() },
+            Option.some(feed)
+          )
+        ),
+        expectElement(valueHeading).not.toExist()
+      );
+    })
+  );
+
+  it.effect.each([
+    { elapsedPct: -1 },
+    { elapsedPct: 101 },
+    { remainingHours: -1 },
+  ])("rejects out-of-range progress %o", (progress) =>
+    Effect.gen(function* rejectProgress() {
+      const [base] = usageFeed.usage.cards;
+
+      const cards = [
+        { ...base, ...progress },
+        {
+          ...base,
+          windows: [{ label: "week", usedPct: 1, ...progress }],
+        },
+      ];
+
+      for (const card of cards) {
+        const attempt = yield* Effect.exit(
+          decodeFeed(
+            fixturePath,
+            JSON.stringify({
+              ...usageFeed,
+              usage: { ...usageFeed.usage, cards: [card] },
+            })
+          )
+        );
+
+        expect(Exit.isFailure(attempt)).toBe(true);
+      }
+    })
+  );
+
   it.effect(
     "paces a legacy feed from its pace delta and keeps plans without a percent",
     () =>

@@ -271,6 +271,21 @@ class BurnReportTests(unittest.TestCase):
         self.assertIsNone(costs["deepseek-flash"])
         self.assertEqual(burn.list_prices(self.home)["claude-fable-5-2"], burn.OFFICIAL_PRICES["claude-fable-5-2"])
 
+    def test_recent_claude_models_are_priced_without_a_model_catalog(self):
+        small = {"input_tokens": 10_000, "output_tokens": 1_000,
+                 "cache_read_input_tokens": 50_000, "cache_creation_input_tokens": 20_000}
+        large = {"input_tokens": 10_000, "output_tokens": 1_000,
+                 "cache_read_input_tokens": 100_000, "cache_creation_input_tokens": 20_000}
+        cases = (("claude-opus-5-5", small, 0.17), ("claude-opus-5-6", small, 0.17),
+                 ("claude-sonnet-5-5", small, 0.085), ("claude-sonnet-5-6", small, 0.085),
+                 ("claude-haiku-5-5", small, 0.0045), ("claude-haiku-5-5", large, 0.025))
+        for model, usage, expected in cases:
+            with self.subTest(model=model, usage=usage):
+                write_rows(self.path, [
+                    {"type": "assistant", "timestamp": burn.iso(NOW - 3600), "uuid": "request",
+                     "message": {"id": "request", "model": model, "usage": usage, "content": []}}])
+                self.assertAlmostEqual(self.report()["rows"][0]["listCostUsd"], expected)
+
     def test_opencode_provider_export_keeps_only_daily_counters_and_hashed_account_labels(self):
         text = ("day,user_type,user_id,user_name,provider,model,requests,input_tokens,output_tokens,cache_read_tokens,cache_write_5m_tokens,cache_write_1h_tokens,cost_usd\n"
                 "2026-11-25,service_account,private-account,private-name,opencode-go,fixture-model,2,10,3,1000,5,0,0.125\n")
