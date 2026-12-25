@@ -418,7 +418,10 @@ describe("usage page", () => {
           expectElement(
             role("img", { name: "Fixture Plan 67% burned of 54% elapsed" })
           ).toExist(),
-          expectElement(text("67% / 54%")).toExist(),
+          expectElement(text("Burn vs time")).toExist(),
+          expectElement(text("Used")).toExist(),
+          expectElement(text("Resets in")).toExist(),
+          expectElement(text("67%")).toExist(),
           expectElement(text("no 5h cap")).toExist(),
           expectElement(text("Sun 18:00")).toExist(),
           expectElement(text("$6.20 left (estimate)")).toExist(),
@@ -466,10 +469,10 @@ describe("usage page", () => {
                   usedPct: 52,
                   windows: [
                     {
-                      elapsedPct: 88,
+                      elapsedPct: 94,
                       label: "5h",
-                      remainingHours: 0.6,
-                      usedPct: 25,
+                      remainingHours: 0.3,
+                      usedPct: 3,
                     },
                   ],
                 },
@@ -517,15 +520,98 @@ describe("usage page", () => {
             )
           ).toExist(),
           expectElement(role("heading", { name: "5h windows" })).toExist(),
-          expectElement(text("0.6h · 125%/h")).toExist(),
-          expectElement(text("31h · 1.6%/h")).toExist(),
-          expectElement(text("80% / 84%")).toExist(),
-          expectElement(text("0% / 84%")).toExist(),
+          expectElement(text("3%")).toExist(),
+          expectElement(text("18m left")).toExist(),
+          expectElement(text("31h left")).toExist(),
+          expectElement(text("80%")).toExist(),
+          expectElement(text("0%")).toExist(),
+          expectElement(text(/\/ \d+%/u)).not.toExist(),
+          expectElement(text(/%\/h/u)).not.toExist(),
           expectElement(link("Google Gemini")).toExist(),
           expectElement(link("Google Claude/GPT")).toExist(),
           expectElement(link("Antigravity")).not.toExist()
         );
       })
+  );
+
+  it.effect("counts time left down live while the feed is fresh", () =>
+    Effect.gen(function* showCountdown() {
+      const [base] = usageFeed.usage.cards;
+
+      const feed = yield* decodeFeed(
+        fixturePath,
+        JSON.stringify({
+          ...usageFeed,
+          usage: {
+            ...usageFeed.usage,
+            cards: [
+              {
+                ...base,
+                elapsedPct: 82,
+                name: "Codex",
+                plan: "codex",
+                remainingHours: 25.4,
+                usedPct: 52,
+                windows: [
+                  {
+                    elapsedPct: 84,
+                    label: "5h",
+                    remainingHours: 0.8,
+                    usedPct: 25,
+                  },
+                ],
+              },
+              {
+                ...base,
+                elapsedPct: 60,
+                name: "OpenCode",
+                plan: "opencode",
+                remainingHours: 120,
+                usedPct: 60,
+                windows: [],
+              },
+            ],
+          },
+        })
+      );
+
+      const generated = DateTime.toEpochMillis(
+        DateTime.makeUnsafe(usageFeed.generatedAt)
+      );
+
+      const tick = (minutes: number) =>
+        Subscription.emit(
+          Message.TickedClock({ nowMs: generated + minutes * 60_000 })
+        );
+
+      scene(
+        { update, view },
+        given(
+          initialModel(
+            { items: [], route: SiteRoute.Usage() },
+            Option.some(feed)
+          )
+        ),
+        expectElement(text("48m left")).toExist(),
+        expectElement(text("25h left")).toExist(),
+        expectElement(text("5d left")).toExist(),
+        expectElement(text("Burn next: Codex (25h left).")).toExist(),
+        expectElement(text(/left left/u)).not.toExist(),
+        tick(18),
+        expectElement(text("30m left")).toExist(),
+        tick(60),
+        expectElement(text("resetting")).toExist(),
+        expectElement(text("24h left")).toExist(),
+        expectElement(text("Burn next: Codex (24h left).")).toExist(),
+        tick(360),
+        expectElement(text("19h left")).toExist(),
+        tick(361),
+        expectElement(text("48m left")).toExist(),
+        expectElement(text("25h left")).toExist(),
+        tick(-5),
+        expectElement(text("48m left")).toExist()
+      );
+    })
   );
 
   it.effect("keeps the note of a plan whose quota is unknown", () =>
@@ -559,6 +645,7 @@ describe("usage page", () => {
           )
         ),
         expectElement(text(note)).toExist(),
+        expectElement(text("Resets in")).not.toExist(),
         expectElement(link("Antigravity")).toExist(),
         expectElement(text(/of target/u)).not.toExist()
       );

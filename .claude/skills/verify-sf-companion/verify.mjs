@@ -471,6 +471,22 @@ async function drive(browser, state, width, colorScheme, baseURL) {
       .getByRole("listitem")
       .getByRole("link")
       .allInnerTexts();
+  async function assertPoolLabels(section) {
+    for (const label of ["Burn vs time", "Used", "Resets in"]) {
+      assert.equal(
+        await homeSection(section)
+          .getByText(label, { exact: true })
+          .isVisible(),
+        width > 640,
+        `${id}: the ${section} label ${label} has the wrong visibility`
+      );
+    }
+    assert.doesNotMatch(
+      await homeSection(section).innerText(),
+      /\/ \d+%|%\/h/u,
+      `${id}: ${section} still shows a clock percent or an hourly rate`
+    );
+  }
   async function awaitCount(locator, expected) {
     const deadline = Date.now() + 5000;
     let count = await locator.count();
@@ -784,13 +800,13 @@ async function drive(browser, state, width, colorScheme, baseURL) {
           .getByRole("heading", { name: "Usage", exact: true })
           .waitFor();
         const rows = [
-          ["Google Gemini", ["6% / 84%", "27h · 3.4%/h"]],
-          ["Google Claude/GPT", ["0% / 84%", "27h · 3.6%/h"]],
-          ["Codex", ["52% / 82%", "31h · 1.6%/h"]],
-          ["Claude Code", ["6% / 73%", "46h · 2.1%/h", "no 5h cap"]],
-          ["OpenCode", ["45% / 83%", "5d · 0.4%/h", "mo"]],
-          ["CommandCode", ["5% / 5%", "28d", "mo"]],
-          ["Vercel Token Pass", ["81% / 67%", "5 Dec", "mo"]],
+          ["Google Gemini", ["6%", "27h left"]],
+          ["Google Claude/GPT", ["0%", "27h left"]],
+          ["Codex", ["52%", "31h left"]],
+          ["Claude Code", ["6%", "46h left", "no 5h cap"]],
+          ["OpenCode", ["45%", "5d left", "mo"]],
+          ["CommandCode", ["5%", "28d left", "mo"]],
+          ["Vercel Token Pass", ["81%", "5 Dec", "mo"]],
           ["OpenRouter", ["-$0.20 left"]],
         ];
         for (const [name, readings] of rows) {
@@ -805,6 +821,7 @@ async function drive(browser, state, width, colorScheme, baseURL) {
           rows.map(([name]) => `${name} ↗`),
           `${id}: the weekly and monthly rows are not ordered by soonest reset`
         );
+        await assertPoolLabels("Weekly and monthly");
         await poolRow("Weekly and monthly", "Google Claude/GPT")
           .getByRole("img", {
             name: "Google Claude/GPT 0% burned of 84% elapsed",
@@ -891,7 +908,7 @@ async function drive(browser, state, width, colorScheme, baseURL) {
           fullPage: true,
         });
         await record(
-          "usage: every weekly and monthly pool shows used against clock, time left and its provider link, soonest reset first, then 30-day API value against spend",
+          "usage: every weekly and monthly pool shows a labeled used percent, time left and its provider link, soonest reset first, then 30-day API value against spend",
           "usage-cards"
         );
       }
@@ -1177,11 +1194,11 @@ async function drive(browser, state, width, colorScheme, baseURL) {
           .getByRole("heading", { name: "Usage", exact: true })
           .waitFor();
         const rows = [
-          ["Codex", ["25% / 88%", "0.6h · 125%/h"]],
-          ["OpenCode", ["1% / 72%", "1.4h · 71%/h"]],
-          ["Google Gemini", ["4% / 65%", "1.8h · 53%/h"]],
-          ["Google Claude/GPT", ["0% / 65%", "1.8h · 56%/h"]],
-          ["CommandCode", ["1% / 55%", "2.2h · 45%/h"]],
+          ["Codex", ["25%", "36m left"]],
+          ["OpenCode", ["1%", "1.4h left"]],
+          ["Google Gemini", ["4%", "1.8h left"]],
+          ["Google Claude/GPT", ["0%", "1.8h left"]],
+          ["CommandCode", ["1%", "2.2h left"]],
         ];
         for (const [name, readings] of rows) {
           for (const reading of readings) {
@@ -1195,8 +1212,9 @@ async function drive(browser, state, width, colorScheme, baseURL) {
           rows.map(([name]) => `${name} ↗`),
           `${id}: the 5h rows are not ordered by soonest reset`
         );
+        await assertPoolLabels("5h windows");
         await record(
-          "usage: every 5h window shows used against clock, time left and catch-up rate, soonest reset first",
+          "usage: every 5h window shows a labeled used percent and time left, soonest reset first",
           "usage-details"
         );
       }

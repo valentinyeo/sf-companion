@@ -18,6 +18,10 @@ import { burnRouter } from "./route.js";
 
 const MILLIS_PER_MINUTE = 60_000;
 
+const MILLIS_PER_HOUR = 3_600_000;
+
+const COUNTDOWN_LIMIT_MILLIS = 6 * MILLIS_PER_HOUR;
+
 const BEHIND_POINTS = -15;
 
 const FAR_BEHIND_POINTS = -35;
@@ -394,18 +398,42 @@ const urgency = (row: PacedPool): number =>
   (row.clock - row.used) /
   Math.max(URGENCY_FLOOR_HOURS, row.hours ?? UNKNOWN_RESET_HOURS);
 
+const elapsedHours = (
+  generatedAt: string,
+  nowMs: Option.Option<number>
+): number =>
+  Option.match(Option.all([DateTime.make(generatedAt), nowMs]), {
+    onNone: () => 0,
+    onSome: ([generated, measured]) => {
+      const elapsed = measured - DateTime.toEpochMillis(generated);
+
+      return elapsed >= 0 && elapsed <= COUNTDOWN_LIMIT_MILLIS
+        ? elapsed / MILLIS_PER_HOUR
+        : 0;
+    },
+  });
+
+const countDown = (row: PoolRow, elapsed: number): PoolRow => ({
+  ...row,
+  hours: row.hours === null ? null : Math.max(0, row.hours - elapsed),
+});
+
 const timeLeft = (hours: number): string => {
-  if (hours < 10) {
-    return `${hours.toFixed(1)}h`;
+  if (hours <= 0) {
+    return "resetting";
   }
 
-  return hours < 48 ? `${hours.toFixed(0)}h` : `${(hours / 24).toFixed(0)}d`;
-};
+  if (hours < 1) {
+    return `${Math.max(1, Math.round(hours * 60))}m left`;
+  }
 
-const catchUpRate = (used: number, hours: number): string => {
-  const rate = Math.max(0, 100 - used) / hours;
+  if (hours < 10) {
+    return `${hours.toFixed(1)}h left`;
+  }
 
-  return `${rate.toFixed(rate >= 10 ? 0 : 1)}%/h`;
+  return hours < 48
+    ? `${hours.toFixed(0)}h left`
+    : `${(hours / 24).toFixed(0)}d left`;
 };
 
 const windowRows = (
@@ -609,7 +637,10 @@ const poolRow = (row: PoolRow, h: HtmlBuilder<AppMessage>): Html => {
   const left = row.hours === null ? row.resetFallback : timeLeft(row.hours);
 
   return h.li(
-    [h.Key(row.name), h.Class(classes(factoryStyles.poolRow))],
+    [
+      h.Key(row.name),
+      h.Class(classes(factoryStyles.poolGrid, factoryStyles.poolRow)),
+    ],
     [
       h.span(
         [h.Class(classes(factoryStyles.poolName))],
@@ -625,30 +656,10 @@ const poolRow = (row: PoolRow, h: HtmlBuilder<AppMessage>): Html => {
       ),
       pacingBar(row, h),
       h.span(
-        [h.Class(classes(factoryStyles.poolPercent))],
-        [
-          h.span(
-            [h.Class(classes(factoryStyles.poolUsed, toneStyle))],
-            [percent(row.used)]
-          ),
-          ...(row.clock === null ? [] : [` / ${percent(row.clock)}`]),
-        ]
+        [h.Class(classes(factoryStyles.poolPercent, toneStyle))],
+        [percent(row.used)]
       ),
-      h.span(
-        [h.Class(classes(factoryStyles.poolTail))],
-        [
-          left,
-          ...(isBehind(row) && row.hours !== null && row.hours > 0
-            ? [
-                " · ",
-                h.span(
-                  [h.Class(classes(factoryStyles.poolRate, toneStyle))],
-                  [catchUpRate(row.used, row.hours)]
-                ),
-              ]
-            : []),
-        ]
-      ),
+      h.span([h.Class(classes(factoryStyles.poolTail))], [left]),
     ]
   );
 };
@@ -665,19 +676,46 @@ const balanceRow = (row: BalanceRow, h: HtmlBuilder<AppMessage>): Html =>
     ]
   );
 
+const poolLabels = (h: HtmlBuilder<AppMessage>): readonly Html[] => [
+  h.span([h.Class(classes(factoryStyles.poolLabel))], ["Burn vs time"]),
+  ...["Used", "Resets in"].map((label) =>
+    h.span(
+      [h.Class(classes(factoryStyles.poolLabel, factoryStyles.poolLabelEnd))],
+      [label]
+    )
+  ),
+];
+
 const poolSection = (
   title: string,
-  rows: readonly Html[],
+  pools: readonly PoolRow[],
+  balances: readonly BalanceRow[],
   h: HtmlBuilder<AppMessage>
 ): readonly Html[] =>
-  rows.length === 0
+  pools.length + balances.length === 0
     ? []
     : [
         h.section(
           [h.Class(classes(factoryStyles.poolSection))],
           [
-            h.h2([h.Class(classes(factoryStyles.poolHeading))], [title]),
-            h.ul([h.Class(classes(factoryStyles.poolList))], rows),
+            h.div(
+              [
+                h.Class(
+                  classes(factoryStyles.poolGrid, factoryStyles.poolHead)
+                ),
+              ],
+              [
+                h.h2([h.Class(classes(factoryStyles.poolHeading))], [title]),
+                ...(pools.length === 0 ? [] : poolLabels(h)),
+              ]
+            ),
+            h.ul(
+              [h.Class(classes(factoryStyles.poolList))],
+              [
+                ...pools.map((row) => poolRow(row, h)),
+                ...balances.map((row) => balanceRow(row, h)),
+              ]
+            ),
           ]
         ),
       ];
@@ -692,7 +730,7 @@ const verdictTone = (behind: number, score: number): PaceTone => {
 
 const burnTarget = (row: PoolRow): string => {
   const detail = [
-    row.hours === null ? "" : `${timeLeft(row.hours)} left`,
+    row.hours === null ? "" : timeLeft(row.hours),
     row.tag === "no 5h cap" ? row.tag : "",
   ]
     .filter((part) => part !== "")
@@ -760,6 +798,7 @@ const coachLines = (
 
 const usageCoach = (
   cards: readonly UsageCardValue[],
+  elapsed: number,
   h: HtmlBuilder<AppMessage>
 ): readonly Html[] => {
   if (cards.length === 0) {
@@ -771,23 +810,21 @@ const usageCoach = (
     ];
   }
 
-  const main = soonestFirst(cards.flatMap(mainRows));
+  const main = soonestFirst(cards.flatMap(mainRows)).map((row) =>
+    countDown(row, elapsed)
+  );
 
   return [
     ...coachLines(main, h),
     ...poolSection(
       "5h windows",
-      soonestFirst(cards.flatMap(fiveHourRows)).map((row) => poolRow(row, h)),
+      soonestFirst(cards.flatMap(fiveHourRows)).map((row) =>
+        countDown(row, elapsed)
+      ),
+      [],
       h
     ),
-    ...poolSection(
-      "Weekly and monthly",
-      [
-        ...main.map((row) => poolRow(row, h)),
-        ...cards.flatMap(balanceRows).map((row) => balanceRow(row, h)),
-      ],
-      h
-    ),
+    ...poolSection("Weekly and monthly", main, cards.flatMap(balanceRows), h),
   ];
 };
 
@@ -808,7 +845,11 @@ export const usageView = (
         h.h1([], ["Usage"]),
         h.p([], [h.a([h.Href(burnRouter())], ["Where did the tokens go?"])]),
         ...(age === null ? [] : [age]),
-        ...usageCoach(feed.usage.cards, h),
+        ...usageCoach(
+          feed.usage.cards,
+          elapsedHours(feed.generatedAt, model.nowMs),
+          h
+        ),
         ...valueSection(feed, h),
         ...subscriptionsSection(feed, h),
       ];
