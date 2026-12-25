@@ -226,7 +226,55 @@ class FeedPlanCards(unittest.TestCase):
         self.assertEqual(commandcode["primaryWindow"], "month")
         self.assertEqual(commandcode["note"], "66.4095/70 monthly credits left (~$94.87 Flash usage)")
         self.assertIsNotNone(commandcode["resetsText"])
+        self.assertEqual((commandcode["elapsedPct"], commandcode["remainingHours"]), (5.4, 680.9))
+        self.assertEqual([window["label"] for window in commandcode["windows"]], ["month"])
         self.assertIsNone(commandcode["skip"])
+
+    def test_commandcode_reads_its_five_hour_window_until_it_resets(self):
+        self.limits("{}")
+        for reset_in, expected in (
+            (3600, [{"label": "5h", "usedPct": 25.0, "elapsedPct": 80.0, "remainingHours": 1.0}]),
+            (-60, []),
+        ):
+            (self.state / "lane-credits.json").write_text(json.dumps({"commandcode": {
+                "credits": 66.4, "period_start": NOW - 86400, "period_end": NOW + 86400,
+                "windows": {"fiveHour": {"cap": 14, "used": 3.5, "resetAt": (NOW + reset_in) * 1000}},
+            }}))
+            self.assertEqual(self.card("commandcode")["windows"][1:], expected)
+
+    def test_claude_and_codex_windows_carry_elapsed_time_and_hours_left(self):
+        self.limits("{}")
+        week = {"used": 6.0, "time_gone": 73.04, "resets_at": NOW + 45.5 * 3600}
+        self.status.write_text(json.dumps({
+            "ts": NOW,
+            "claude": {"week": week, "five_hour": {"used": None, "time_gone": None, "resets_at": None}},
+            "codex": {"week": week, "five_hour": {"used": 25.0, "time_gone": 88.0, "resets_at": NOW + 2160}},
+        }))
+        weekly = {"label": "week", "usedPct": 6.0, "elapsedPct": 73.0, "remainingHours": 45.5}
+        claude, codex = self.card("claude"), self.card("codex")
+        self.assertEqual(claude["windows"], [weekly])
+        self.assertEqual((claude["elapsedPct"], claude["remainingHours"]), (73.0, 45.5))
+        self.assertEqual(codex["windows"], [
+            weekly, {"label": "5h", "usedPct": 25.0, "elapsedPct": 88.0, "remainingHours": 0.6},
+        ])
+
+    def test_exporter_contract_checks_optional_window_progress(self):
+        self.limits("{}")
+        feed = {
+            "generatedAt": "2026-11-16T12:00:00Z",
+            "usage": self.feed.usage_part(Advisor(), {}, NOW),
+            "kpis": {"tiles": [], "notes": [], "shipping": {}},
+        }
+        card = feed["usage"]["cards"][0]
+        with patch.object(self.feed.factory_shipping, "validate", return_value=[]):
+            self.assertEqual(self.feed.validate(feed), [])
+            card["windows"] = [{"label": "week", "usedPct": 6}]
+            del card["elapsedPct"], card["remainingHours"]
+            self.assertEqual(self.feed.validate(feed), [])
+            card["windows"] = [{"label": "week", "usedPct": 6, "elapsedPct": 101, "remainingHours": -1}]
+            problems = self.feed.validate(feed)
+        self.assertTrue(any("elapsedPct" in problem for problem in problems), problems)
+        self.assertTrue(any("remainingHours" in problem for problem in problems), problems)
 
     def test_a_finished_commandcode_period_leaves_the_card_without_a_reading(self):
         self.limits("{}")
@@ -299,6 +347,7 @@ class FeedPlanCards(unittest.TestCase):
         self.assertEqual(vercel["mode"], "percent")
         self.assertAlmostEqual(vercel["usedPct"], 72.73, places=2)
         self.assertGreater(vercel["paceDelta"], 0)
+        self.assertEqual((vercel["elapsedPct"], vercel["remainingHours"]), (64.0, 259.1))
         self.assertEqual(vercel["primaryWindow"], "month")
         self.assertEqual(vercel["resetsText"], "5 Dec")
         self.assertEqual(vercel["note"], "$30.00 of $110 pass credit left")
@@ -339,10 +388,12 @@ class FeedPlanCards(unittest.TestCase):
         self.assertEqual(antigravity["primaryWindow"], "week")
         self.assertEqual(antigravity["resetsText"], "Mon 20:03")
         self.assertEqual(antigravity["windows"], [
-            {"label": "gemini 5h", "usedPct": 0.0},
-            {"label": "claude/gpt week", "usedPct": 0.0},
-            {"label": "claude/gpt 5h", "usedPct": 0.0},
+            {"label": "gemini week", "usedPct": 35.0, "elapsedPct": 10.1, "remainingHours": 151.1},
+            {"label": "gemini 5h", "usedPct": 0.0, "elapsedPct": 0.0, "remainingHours": 25.7},
+            {"label": "claude/gpt week", "usedPct": 0.0, "elapsedPct": 0.0, "remainingHours": 188.7},
+            {"label": "claude/gpt 5h", "usedPct": 0.0, "elapsedPct": 0.0, "remainingHours": 25.7},
         ])
+        self.assertEqual((antigravity["elapsedPct"], antigravity["remainingHours"]), (10.1, 151.1))
         self.assertIsNone(antigravity["note"])
         self.assertAlmostEqual(antigravity["paceDelta"], 24.948, places=2)
         self.assertEqual(antigravity["tone"], "hot")
@@ -374,7 +425,7 @@ class FeedPlanCards(unittest.TestCase):
             antigravity = self.card("antigravity")
         self.assertEqual(antigravity["usedPct"], 35.0)
         self.assertEqual([window["label"] for window in antigravity["windows"]],
-                         ["gemini 5h", "claude/gpt week", "claude/gpt 5h"])
+                         ["gemini week", "gemini 5h", "claude/gpt week", "claude/gpt 5h"])
 
     def test_a_failing_agy_keeps_the_card_and_marks_the_source_unavailable(self):
         self.limits("{}")
@@ -423,10 +474,11 @@ class FeedPlanCards(unittest.TestCase):
         self.assertEqual(opencode["primaryWindow"], "month")
         self.assertIsNotNone(opencode["resetsText"])
         self.assertEqual(opencode["windows"], [
-            {"label": "month", "usedPct": 100.0},
-            {"label": "week", "usedPct": 40.0},
-            {"label": "5h", "usedPct": 12.5},
+            {"label": "month", "usedPct": 100.0, "elapsedPct": 78.6, "remainingHours": 154.1},
+            {"label": "week", "usedPct": 40.0, "elapsedPct": 22.0, "remainingHours": 131.1},
+            {"label": "5h", "usedPct": 12.5, "elapsedPct": 0.0, "remainingHours": 14.1},
         ])
+        self.assertEqual((opencode["elapsedPct"], opencode["remainingHours"]), (78.6, 154.1))
         self.assertEqual(opencode["note"], "Prepaid credit estimate: $6.20 left")
 
     def test_opencode_reads_prepaid_credit_from_the_console_balance_endpoint(self):

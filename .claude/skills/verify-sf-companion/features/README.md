@@ -14,7 +14,7 @@ Run `../run.sh` from this directory, or `.claude/skills/verify-sf-companion/run.
 - [Wireframes](wireframes.md) covers the wireframes index, one stored draft, and its scope.
 - [Stored items](items.md) covers item serving for every section: GET, HEAD, missing, and invalid slugs.
 - [Factory page](factory.md) covers entry, export time, navigation, layout, and the link to Usage.
-- [Usage page](usage.md) covers the menu entry, every plan card, each card heading's link to its plan's own usage page, the page's data age line, fixed 1h burn with no window picker, and the Windows disclosure.
+- [Usage page](usage.md) covers the menu entry, the pace verdict, the Burn next line, the 5h rows, the weekly and monthly rows, each row's link to its plan's own usage page, the page's data age line, and the Subscriptions table.
 - [Burn report](burn.md) covers hourly plan/account, chat and ticket rankings, ranges, inferred tickets and unknown usage.
 - [Chats page](chats.md) covers the menu entry, one table per server with its live chat count, every row's harness, model and effort, the data age line, a server that is not connected yet, and the empty state.
 - [KPI tiles](kpis.md) covers all seven tiles, their own windows, cues, and measurement details.

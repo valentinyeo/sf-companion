@@ -2230,7 +2230,7 @@
         "mode": "percent",
         "name": "Claude Code",
         "note": null,
-        "paceDelta": 13.2,
+        "paceDelta": -67,
         "plan": "claude",
         "primaryWindow": "week",
         "resetsText": "Sun 18:00",
@@ -2242,18 +2242,18 @@
         "runnersLive": true,
         "runnersText": "0 runners",
         "skip": null,
-        "tone": "warm",
-        "usedPct": 67,
+        "tone": "plain",
+        "usedPct": 6,
         "windows": [
           {
-            "label": "Weekly",
-            "usedPct": 67
-          },
-          {
-            "label": "Session",
-            "usedPct": null
+            "label": "week",
+            "usedPct": 6,
+            "elapsedPct": 73,
+            "remainingHours": 45.6
           }
-        ]
+        ],
+        "elapsedPct": 73,
+        "remainingHours": 45.6
       },
       {
         "creditAsOf": null,
@@ -2264,7 +2264,7 @@
         "mode": "percent",
         "name": "Codex",
         "note": null,
-        "paceDelta": 21.5,
+        "paceDelta": -30,
         "plan": "codex",
         "primaryWindow": "week",
         "resetsText": "Mon 09:00",
@@ -2276,14 +2276,24 @@
         "runnersLive": true,
         "runnersText": "2 runners",
         "skip": null,
-        "tone": "hot",
-        "usedPct": 100,
+        "tone": "plain",
+        "usedPct": 52,
         "windows": [
           {
-            "label": "Weekly",
-            "usedPct": 100
+            "label": "week",
+            "usedPct": 52,
+            "elapsedPct": 82,
+            "remainingHours": 30.6
+          },
+          {
+            "label": "5h",
+            "usedPct": 25,
+            "elapsedPct": 88,
+            "remainingHours": 0.6
           }
-        ]
+        ],
+        "elapsedPct": 82,
+        "remainingHours": 30.6
       },
       {
         "creditAsOf": null,
@@ -2291,13 +2301,13 @@
         "creditSubLabel": null,
         "creditUsd": null,
         "loadText": "2 runners",
-        "mode": "none",
+        "mode": "percent",
         "name": "Antigravity",
-        "note": "Quota used up at 2026-11-24T00:46:05Z · limit unknown",
-        "paceDelta": null,
+        "note": null,
+        "paceDelta": -78,
         "plan": "antigravity",
         "primaryWindow": "week",
-        "resetsText": null,
+        "resetsText": "Mon 20:03",
         "reviewer": {
           "known": true,
           "show": false,
@@ -2307,8 +2317,35 @@
         "runnersText": "2 gemini-4-neon high",
         "skip": null,
         "tone": "plain",
-        "usedPct": null,
-        "windows": []
+        "usedPct": 6,
+        "windows": [
+          {
+            "label": "gemini week",
+            "usedPct": 6,
+            "elapsedPct": 84,
+            "remainingHours": 27.4
+          },
+          {
+            "label": "gemini 5h",
+            "usedPct": 4,
+            "elapsedPct": 65,
+            "remainingHours": 1.8
+          },
+          {
+            "label": "claude/gpt week",
+            "usedPct": 0,
+            "elapsedPct": 84,
+            "remainingHours": 27.4
+          },
+          {
+            "label": "claude/gpt 5h",
+            "usedPct": 0,
+            "elapsedPct": 65,
+            "remainingHours": 1.8
+          }
+        ],
+        "elapsedPct": 84,
+        "remainingHours": 27.4
       },
       {
         "creditAsOf": null,
@@ -2318,8 +2355,8 @@
         "loadText": "1 runner",
         "mode": "percent",
         "name": "OpenCode",
-        "note": "Prepaid credit estimate: $6.20 left",
-        "paceDelta": 20.0,
+        "note": null,
+        "paceDelta": -38,
         "plan": "opencode",
         "primaryWindow": "month",
         "resetsText": "Mon 23:01",
@@ -2331,22 +2368,30 @@
         "runnersLive": true,
         "runnersText": "1 DeepSeek 4.1 Flash medium",
         "skip": null,
-        "tone": "hot",
-        "usedPct": 100,
+        "tone": "plain",
+        "usedPct": 45,
         "windows": [
           {
             "label": "month",
-            "usedPct": 100
+            "usedPct": 45,
+            "elapsedPct": 83,
+            "remainingHours": 123.6
           },
           {
             "label": "week",
-            "usedPct": 0
+            "usedPct": 20,
+            "elapsedPct": 40,
+            "remainingHours": 100.8
           },
           {
             "label": "5h",
-            "usedPct": 0
+            "usedPct": 1,
+            "elapsedPct": 72,
+            "remainingHours": 1.4
           }
-        ]
+        ],
+        "elapsedPct": 83,
+        "remainingHours": 123.6
       },
       {
         "creditAsOf": null,
@@ -2421,7 +2466,22 @@
         "skip": null,
         "tone": "plain",
         "usedPct": 5.1,
-        "windows": []
+        "windows": [
+          {
+            "label": "month",
+            "usedPct": 5.1,
+            "elapsedPct": 5.4,
+            "remainingHours": 674.5
+          },
+          {
+            "label": "5h",
+            "usedPct": 1,
+            "elapsedPct": 55,
+            "remainingHours": 2.2
+          }
+        ],
+        "elapsedPct": 5.4,
+        "remainingHours": 674.5
       }
     ],
     "subscriptions": [

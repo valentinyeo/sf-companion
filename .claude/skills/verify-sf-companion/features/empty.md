@@ -33,7 +33,7 @@ Preconditions:
 - Usage. Open `/usage` and require `No usage numbers yet.` and no `Usage window` group.
 - Shipping. On the sparse launch require the `PRs shipped vs plan burn` heading, the line `Daily shipping data unavailable. This feed predates the daily collector.`, and no `Daily shipping and burn chart` region.
 - KPI notes. On the sparse launch require the `Output and waste` heading and both notes: `Cost per delivered ticket unavailable. Dated deliveries are blocked by HYCI-9390. Not a measured zero.` and `Escapes unavailable. The exporter login cannot read all three boards. Not a measured zero.`
-- No plans. On the sparse launch open `/usage` and require `No plans yet.` and no `Claude Code` card heading.
+- No plans. On the sparse launch open `/usage` and require `No plans yet.` and no `Open Claude Code usage page` link.
 - Home. Require `No explorations yet.` and `No reports yet.`, and no item links. Require one `All 0` link per hub section the checkout declares.
 - Indexes (`reports-index-empty`, `explorations-index-empty`, `wireframes-index-empty`). Open `/reports`, `/explorations` and `/wireframes` and require `0 items.` with the matching empty line.
 - Not found. `page.goto('/no-such-page')` must answer 404 and show the `Page not found` heading with the `Go to the home page.` link. Choosing that link returns Home.
