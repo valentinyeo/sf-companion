@@ -895,6 +895,66 @@ describe("usage page", () => {
     })
   );
 
+  it.effect(
+    "keeps Antigravity named consistently when only Gemini windows exist",
+    () =>
+      Effect.gen(function* keepAntigravityName() {
+        const [base] = usageFeed.usage.cards;
+
+        const feed = yield* decodeFeed(
+          fixturePath,
+          JSON.stringify({
+            ...usageFeed,
+            usage: {
+              ...usageFeed.usage,
+              cards: [
+                {
+                  ...base,
+                  elapsedPct: 86,
+                  name: "Antigravity",
+                  paceDelta: -74,
+                  plan: "antigravity",
+                  remainingHours: 24,
+                  usedPct: 12,
+                  windows: [
+                    {
+                      elapsedPct: 86,
+                      label: "gemini week",
+                      remainingHours: 24,
+                      usedPct: 12,
+                    },
+                    {
+                      elapsedPct: 83,
+                      label: "gemini 5h",
+                      remainingHours: 0.8,
+                      usedPct: 31,
+                    },
+                  ],
+                },
+              ],
+            },
+          })
+        );
+
+        scene(
+          { update, view },
+          given(
+            initialModel(
+              { items: [], route: SiteRoute.Usage() },
+              Option.some(feed)
+            )
+          ),
+          expectElement(
+            role("heading", { name: "Weekly and monthly" })
+          ).toExist(),
+          expectElement(role("heading", { name: "5h windows" })).toExist(),
+          expectElement(link("Antigravity")).toExist(),
+          expectElement(link("Google Gemini")).not.toExist(),
+          expectElement(text("48m left")).toExist()
+        );
+      })
+  );
+
   it.effect("says so when the feed is missing", () =>
     Effect.sync(() => {
       scene(
