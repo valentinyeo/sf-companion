@@ -53,6 +53,7 @@ export const factoryStyles = stylex.create({
     whiteSpace: "normal",
     verticalAlign: "top",
   },
+  chartCellCompact: { minWidth: 0 },
   chartHead: {
     clipPath: "none",
     display: "table-header-group",
@@ -74,6 +75,7 @@ export const factoryStyles = stylex.create({
     tableLayout: "fixed",
     width: "100%",
   },
+  chartTableCompact: { minWidth: 0 },
   coachLead: { color: "CanvasText", fontWeight: 600 },
   coachLine: {
     color: surface.muted,

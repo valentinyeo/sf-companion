@@ -21,7 +21,7 @@ The helper copies this checkout into a disposable directory, excluding Git state
 
 The seeded launch sets `SF_SHARE_TOKEN=verify-share-token`, the local stand-in for the Worker's `SHARE_TOKEN` binding, so the share journeys can write to the disposable content store. It never runs against the deploy checkout or a real token.
 
-The empty launch removes the feed file and the hub store. The sparse launch keeps a real feed and drops one block from it: `usage.cards` is emptied and `kpis.shipping` is removed, while the KPI unavailability notes stay. That is how the unavailability states get driven without inventing a zeroed feed.
+The empty launch removes the feed file and the hub store. The sparse launch keeps a real feed and drops blocks from it: `usage.cards` is emptied, and `usage.subscriptions` and `kpis.shipping` are removed, while the KPI unavailability notes stay. That is how the unavailability states get driven without inventing a zeroed feed.
 
 Playwright is pinned and installed in disposable tooling, outside the workspace dependency graph. Chromium must be available; the helper installs its matching browser without system dependencies. If host libraries are missing, report the launch error rather than changing the system.
 
@@ -67,7 +67,7 @@ The helper stops only process groups it started and removes its disposable check
 
 - `run.sh` launches the verification from any working directory, in full or for the journeys named by `--journeys`.
 - `verify.mjs` builds and drives the disposable copy. Invoke it through `run.sh`, which supplies its isolated dependencies and paths.
-- `fixture.json` is synthetic build input, not live factory data. It holds 30 days of shipping rows, all seven KPI tiles, eight KPI notes, seven usage cards, every usage window, and five shipping notes, which is the production scale recorded in the [feature map](features/README.md#scale). The sparse launch writes a copy of it with `usage.cards` emptied and `kpis.shipping` dropped, so it stays the one feed fixture to keep current.
+- `fixture.json` is synthetic build input, not live factory data. It holds 30 days of shipping rows, all seven KPI tiles, eight KPI notes, seven usage cards, every usage window, and five shipping notes, which is the production scale recorded in the [feature map](features/README.md#scale). The sparse launch writes a copy of it with `usage.cards` emptied and `usage.subscriptions` and `kpis.shipping` dropped, so it stays the one feed fixture to keep current.
 - `fixture-chats.json` is the synthetic chat snapshot: 53 chats on Contabo and 20 on inne Hetzner, every harness, one row with an unreadable model. Each launch copies it to `apps/web/content/feed/chats.json` with its stamps moved to three minutes before the run, and the sparse launch marks the inne server not connected.
 - `fixture-hub/` is a synthetic hub content store laid out like the R2 bucket: `index.json` lists object keys with their metadata, and each object file sits under its `x/` or `r/` prefix. It holds ten items per section.
 - [CAUGHT.md](CAUGHT.md) logs the recent bugs a check caught before the owner saw them, one row per bug: the date, the pull request, what was wrong, which check caught it, and whether the owner saw it. It is evidence for the audit, not a gate, so add a row only after you have read the pull request's `pstack-verifier` comments or, for a live defect, the revert body.

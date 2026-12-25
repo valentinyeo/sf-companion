@@ -379,6 +379,7 @@ function chatsSnapshot(raw, notConnected = false) {
 function sparseFeed(raw) {
   const feed = JSON.parse(raw);
   feed.usage.cards = [];
+  delete feed.usage.subscriptions;
   delete feed.kpis.shipping;
   return `${JSON.stringify(feed, null, 2)}\n`;
 }
@@ -850,14 +851,47 @@ async function drive(browser, state, width, colorScheme, baseURL) {
           "Duplicate Ultra",
           "Cancellation confirmed",
         ]) {
-          await page.getByText(text, { exact: true }).waitFor();
+          await homeSection("Subscriptions")
+            .getByText(text, { exact: true })
+            .waitFor();
         }
+        await page
+          .getByText("$585 measured API value from £380/mo paid (1.2x)", {
+            exact: true,
+          })
+          .waitFor();
+        assert.deepEqual(
+          await page
+            .getByRole("table", { name: "Value vs spend table", exact: true })
+            .getByRole("row")
+            .evaluateAll((rows) =>
+              rows.map((row) =>
+                [...row.querySelectorAll("th, td")].map((cell) =>
+                  cell.textContent.trim()
+                )
+              )
+            ),
+          [
+            ["Plan", "Paid", "30d API value", "Return"],
+            ["Claude Code", "£180/mo", "$457+", "2.0x"],
+            ["Codex", "£200/mo", "$128", "0.5x"],
+            ["Duplicate Ultra", "£190/mo", "unmeasured", "–"],
+          ],
+          `${id}: the value table does not match 30 days of fixture usage`
+        );
+        assert.deepEqual(
+          (await page.getByRole("heading", { level: 2 }).allInnerTexts()).slice(
+            -3
+          ),
+          ["Weekly and monthly", "Value vs spend (30d)", "Subscriptions"],
+          `${id}: the value section is not between the pools and Subscriptions`
+        );
         await page.screenshot({
           path: join(proof, `${id}-before.png`),
           fullPage: true,
         });
         await record(
-          "usage: every weekly and monthly pool shows used against clock, time left and its provider link, soonest reset first",
+          "usage: every weekly and monthly pool shows used against clock, time left and its provider link, soonest reset first, then 30-day API value against spend",
           "usage-cards"
         );
       }
@@ -1349,6 +1383,13 @@ async function drive(browser, state, width, colorScheme, baseURL) {
             .count(),
           0,
           `${id}: a feed with no plan cards still drew a plan row`
+        );
+        assert.equal(
+          await page
+            .getByRole("heading", { name: "Value vs spend (30d)", exact: true })
+            .count(),
+          0,
+          `${id}: a feed with no subscriptions still drew the value section`
         );
         await record(
           "usage: a feed with no plan cards says so instead of an empty list",

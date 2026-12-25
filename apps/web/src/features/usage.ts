@@ -10,6 +10,8 @@ import type {
   SubscriptionStatusValue,
   UsageCardValue,
 } from "../content/feed.js";
+import { valueVsSpend } from "../content/plan-value.js";
+import type { PlanValue } from "../content/plan-value.js";
 import { classes, cue } from "./cue.js";
 import { factoryStyles } from "./factory.stylex.js";
 import { burnRouter } from "./route.js";
@@ -194,6 +196,133 @@ const subscriptionsSection = (
           [`Current ${pounds(current)}/mo · After changes ${pounds(after)}/mo`]
         ),
         subscriptionTable(subscriptions, h),
+      ]
+    ),
+  ];
+};
+
+const wholeDollars = (value: number): string =>
+  `$${new Intl.NumberFormat("en", { maximumFractionDigits: 0 }).format(value)}`;
+
+const multiple = (value: number): string => `${value.toFixed(1)}x`;
+
+const planValueText = (plan: PlanValue): string =>
+  plan.valueUsd === null
+    ? "unmeasured"
+    : `${wholeDollars(plan.valueUsd)}${plan.partial ? "+" : ""}`;
+
+const planValueRow = (plan: PlanValue, h: HtmlBuilder<AppMessage>): Html => {
+  const cell = (content: Html | string): Html =>
+    h.td(
+      [
+        h.Class(
+          classes(factoryStyles.chartCell, factoryStyles.chartCellCompact)
+        ),
+      ],
+      [content]
+    );
+
+  return h.tr(
+    [h.Key(plan.id), h.Class(classes(factoryStyles.chartRow))],
+    [
+      h.th(
+        [
+          h.Scope("row"),
+          h.Class(
+            classes(factoryStyles.chartCell, factoryStyles.chartCellCompact)
+          ),
+        ],
+        [plan.name]
+      ),
+      cell(`${pounds(plan.monthlyGbp)}/mo`),
+      cell(planValueText(plan)),
+      cell(
+        plan.returnMultiple === null
+          ? "–"
+          : cue(
+              plan.returnMultiple >= 1 ? "ok" : "warm",
+              multiple(plan.returnMultiple),
+              h
+            )
+      ),
+    ]
+  );
+};
+
+const valueSection = (
+  feed: FactoryFeedValue,
+  h: HtmlBuilder<AppMessage>
+): readonly Html[] => {
+  const { report, subscriptions } = feed.usage;
+
+  if (report === undefined || subscriptions === undefined) {
+    return [];
+  }
+
+  const value = valueVsSpend(report, subscriptions);
+
+  if (value.plans.length === 0) {
+    return [];
+  }
+
+  const unmeasured = value.excludesUnmeasured
+    ? " · excludes unmeasured plans"
+    : "";
+
+  return [
+    h.section(
+      [h.Class(classes(factoryStyles.poolSection))],
+      [
+        h.h2(
+          [h.Class(classes(factoryStyles.poolHeading))],
+          ["Value vs spend (30d)"]
+        ),
+        ...(value.returnMultiple === null
+          ? []
+          : [
+              h.p(
+                [h.Class(classes(factoryStyles.small))],
+                [
+                  `${wholeDollars(value.valueUsd)} measured API value from ${pounds(value.spendGbp)}/mo paid (${multiple(value.returnMultiple)})${unmeasured}`,
+                ]
+              ),
+            ]),
+        h.table(
+          [
+            h.AriaLabel("Value vs spend table"),
+            h.Class(
+              classes(factoryStyles.chartTable, factoryStyles.chartTableCompact)
+            ),
+          ],
+          [
+            h.thead(
+              [h.Class(classes(factoryStyles.chartHead))],
+              [
+                h.tr(
+                  [h.Class(classes(factoryStyles.chartRow))],
+                  ["Plan", "Paid", "30d API value", "Return"].map((label) =>
+                    h.th(
+                      [
+                        h.Scope("col"),
+                        h.Class(
+                          classes(
+                            factoryStyles.chartCell,
+                            factoryStyles.chartCellCompact
+                          )
+                        ),
+                      ],
+                      [label]
+                    )
+                  )
+                ),
+              ]
+            ),
+            h.tbody(
+              [h.Class(classes(factoryStyles.chartBody))],
+              value.plans.map((plan) => planValueRow(plan, h))
+            ),
+          ]
+        ),
       ]
     ),
   ];
@@ -680,6 +809,7 @@ export const usageView = (
         h.p([], [h.a([h.Href(burnRouter())], ["Where did the tokens go?"])]),
         ...(age === null ? [] : [age]),
         ...usageCoach(feed.usage.cards, h),
+        ...valueSection(feed, h),
         ...subscriptionsSection(feed, h),
       ];
     },

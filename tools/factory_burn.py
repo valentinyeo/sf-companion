@@ -32,6 +32,12 @@ COUNTS = ("input", "output", "cacheRead", "cacheWrite", "requests")
 PLANS = ("claude", "codex", "antigravity", "grok", "opencode", "vercel", "deepseek", "openrouter", "commandcode", "cursor")
 OFFICIAL_PRICES = {
     "claude-fable-5-2": {"in": 8, "out": 40, "cached": 0.2, "cache_write": 10, "tiers": []},
+    "claude-opus-5-5": {"in": 4, "out": 20, "cached": 0.2, "cache_write": 5, "tiers": []},
+    "claude-opus-5-6": {"in": 4, "out": 20, "cached": 0.2, "cache_write": 5, "tiers": []},
+    "claude-sonnet-5-5": {"in": 2, "out": 10, "cached": 0.1, "cache_write": 2.5, "tiers": []},
+    "claude-sonnet-5-6": {"in": 2, "out": 10, "cached": 0.1, "cache_write": 2.5, "tiers": []},
+    "claude-haiku-5-5": {"in": 0.1, "out": 0.5, "cached": 0.01, "cache_write": 0.125, "tiers": [
+        {"inputTokensAbove": 100000, "input": 0.5, "output": 2.5, "cacheRead": 0.05, "cacheWrite": 0.625}]},
 }
 
 
