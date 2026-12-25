@@ -436,12 +436,6 @@ const timeLeft = (hours: number): string => {
     : `${(hours / 24).toFixed(0)}d left`;
 };
 
-const catchUpRate = (used: number, hours: number): string => {
-  const rate = Math.max(0, 100 - used) / hours;
-
-  return `${rate.toFixed(rate >= 10 ? 0 : 1)}%/h`;
-};
-
 const windowRows = (
   card: UsageCardValue,
   label: string,
@@ -643,7 +637,10 @@ const poolRow = (row: PoolRow, h: HtmlBuilder<AppMessage>): Html => {
   const left = row.hours === null ? row.resetFallback : timeLeft(row.hours);
 
   return h.li(
-    [h.Key(row.name), h.Class(classes(factoryStyles.poolRow))],
+    [
+      h.Key(row.name),
+      h.Class(classes(factoryStyles.poolGrid, factoryStyles.poolRow)),
+    ],
     [
       h.span(
         [h.Class(classes(factoryStyles.poolName))],
@@ -659,30 +656,10 @@ const poolRow = (row: PoolRow, h: HtmlBuilder<AppMessage>): Html => {
       ),
       pacingBar(row, h),
       h.span(
-        [h.Class(classes(factoryStyles.poolPercent))],
-        [
-          h.span(
-            [h.Class(classes(factoryStyles.poolUsed, toneStyle))],
-            [percent(row.used)]
-          ),
-          ...(row.clock === null ? [] : [` / ${percent(row.clock)}`]),
-        ]
+        [h.Class(classes(factoryStyles.poolPercent, toneStyle))],
+        [percent(row.used)]
       ),
-      h.span(
-        [h.Class(classes(factoryStyles.poolTail))],
-        [
-          left,
-          ...(isBehind(row) && row.hours !== null && row.hours > 0
-            ? [
-                " · ",
-                h.span(
-                  [h.Class(classes(factoryStyles.poolRate, toneStyle))],
-                  [catchUpRate(row.used, row.hours)]
-                ),
-              ]
-            : []),
-        ]
-      ),
+      h.span([h.Class(classes(factoryStyles.poolTail))], [left]),
     ]
   );
 };
@@ -699,19 +676,46 @@ const balanceRow = (row: BalanceRow, h: HtmlBuilder<AppMessage>): Html =>
     ]
   );
 
+const poolLabels = (h: HtmlBuilder<AppMessage>): readonly Html[] => [
+  h.span([h.Class(classes(factoryStyles.poolLabel))], ["Burn vs time"]),
+  ...["Used", "Resets in"].map((label) =>
+    h.span(
+      [h.Class(classes(factoryStyles.poolLabel, factoryStyles.poolLabelEnd))],
+      [label]
+    )
+  ),
+];
+
 const poolSection = (
   title: string,
-  rows: readonly Html[],
+  pools: readonly PoolRow[],
+  balances: readonly BalanceRow[],
   h: HtmlBuilder<AppMessage>
 ): readonly Html[] =>
-  rows.length === 0
+  pools.length + balances.length === 0
     ? []
     : [
         h.section(
           [h.Class(classes(factoryStyles.poolSection))],
           [
-            h.h2([h.Class(classes(factoryStyles.poolHeading))], [title]),
-            h.ul([h.Class(classes(factoryStyles.poolList))], rows),
+            h.div(
+              [
+                h.Class(
+                  classes(factoryStyles.poolGrid, factoryStyles.poolHead)
+                ),
+              ],
+              [
+                h.h2([h.Class(classes(factoryStyles.poolHeading))], [title]),
+                ...(pools.length === 0 ? [] : poolLabels(h)),
+              ]
+            ),
+            h.ul(
+              [h.Class(classes(factoryStyles.poolList))],
+              [
+                ...pools.map((row) => poolRow(row, h)),
+                ...balances.map((row) => balanceRow(row, h)),
+              ]
+            ),
           ]
         ),
       ];
@@ -815,18 +819,12 @@ const usageCoach = (
     ...poolSection(
       "5h windows",
       soonestFirst(cards.flatMap(fiveHourRows)).map((row) =>
-        poolRow(countDown(row, elapsed), h)
+        countDown(row, elapsed)
       ),
+      [],
       h
     ),
-    ...poolSection(
-      "Weekly and monthly",
-      [
-        ...main.map((row) => poolRow(row, h)),
-        ...cards.flatMap(balanceRows).map((row) => balanceRow(row, h)),
-      ],
-      h
-    ),
+    ...poolSection("Weekly and monthly", main, cards.flatMap(balanceRows), h),
   ];
 };
 
