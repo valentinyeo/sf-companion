@@ -472,7 +472,12 @@ async function drive(browser, state, width, colorScheme, baseURL) {
       .getByRole("link")
       .allInnerTexts();
   async function assertPoolLabels(section) {
-    for (const label of ["Cost", "Burn vs time", "Used", "Resets in"]) {
+    for (const label of [
+      "Cost",
+      "Burn vs time (| = now)",
+      "Used",
+      "Resets in",
+    ]) {
       assert.equal(
         await homeSection(section)
           .getByText(label, { exact: true })

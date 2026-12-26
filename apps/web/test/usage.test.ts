@@ -418,7 +418,7 @@ describe("usage page", () => {
             role("img", { name: "Fixture Plan 67% burned of 54% elapsed" })
           ).toExist(),
           expectElement(text("Cost")).toExist(),
-          expectElement(text("Burn vs time")).toExist(),
+          expectElement(text("Burn vs time (| = now)")).toExist(),
           expectElement(text("Used")).toExist(),
           expectElement(text("Resets in")).toExist(),
           expectElement(text("67%")).toExist(),

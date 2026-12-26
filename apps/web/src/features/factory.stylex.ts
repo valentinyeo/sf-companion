@@ -91,7 +91,6 @@ export const factoryStyles = stylex.create({
   cueOk: { color: state.ok },
   cueWarm: { color: state.warm },
   fillBad: { backgroundColor: state.bad },
-  fillHot: { backgroundColor: state.hot },
   fillOk: { backgroundColor: state.ok },
   fillWarm: { backgroundColor: state.warm },
   lagBad: {
