@@ -26,13 +26,11 @@ const BEHIND_POINTS = -15;
 
 const FAR_BEHIND_POINTS = -35;
 
-const AHEAD_POINTS = 12;
-
 const URGENCY_FLOOR_HOURS = 12;
 
 const UNKNOWN_RESET_HOURS = 168;
 
-type PaceTone = "bad" | "hot" | "ok" | "warm";
+type PaceTone = "bad" | "ok" | "warm";
 
 interface PoolRow {
   readonly clock: number | null;
@@ -381,11 +379,7 @@ const paceTone = (row: PoolRow): PaceTone => {
     return "bad";
   }
 
-  if (delta <= BEHIND_POINTS) {
-    return "warm";
-  }
-
-  return delta >= AHEAD_POINTS ? "hot" : "ok";
+  return delta <= BEHIND_POINTS ? "warm" : "ok";
 };
 
 const isBehind = (row: PoolRow): boolean => {
@@ -571,14 +565,12 @@ const placedBar = (
 
 const fillStyles = {
   bad: factoryStyles.fillBad,
-  hot: factoryStyles.fillHot,
   ok: factoryStyles.fillOk,
   warm: factoryStyles.fillWarm,
 };
 
 const cueStyles = {
   bad: factoryStyles.cueBad,
-  hot: factoryStyles.cueHot,
   ok: factoryStyles.cueOk,
   warm: factoryStyles.cueWarm,
 };
@@ -719,7 +711,10 @@ const poolLabels = (h: HtmlBuilder<AppMessage>): readonly Html[] => [
     [h.Class(classes(factoryStyles.poolLabel, factoryStyles.poolLabelEnd))],
     ["Cost"]
   ),
-  h.span([h.Class(classes(factoryStyles.poolLabel))], ["Burn vs time"]),
+  h.span(
+    [h.Class(classes(factoryStyles.poolLabel))],
+    ["Burn vs time (| = now)"]
+  ),
   ...["Used", "Resets in"].map((label) =>
     h.span(
       [h.Class(classes(factoryStyles.poolLabel, factoryStyles.poolLabelEnd))],
