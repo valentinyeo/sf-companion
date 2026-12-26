@@ -472,7 +472,7 @@ async function drive(browser, state, width, colorScheme, baseURL) {
       .getByRole("link")
       .allInnerTexts();
   async function assertPoolLabels(section) {
-    for (const label of ["Burn vs time", "Used", "Resets in"]) {
+    for (const label of ["Cost", "Burn vs time", "Used", "Resets in"]) {
       assert.equal(
         await homeSection(section)
           .getByText(label, { exact: true })
@@ -799,37 +799,46 @@ async function drive(browser, state, width, colorScheme, baseURL) {
         await page
           .getByRole("heading", { name: "Usage", exact: true })
           .waitFor();
-        const rows = [
+        const weeklyRows = [
           ["Google Gemini", ["6%", "27h left"]],
           ["Google Claude/GPT", ["0%", "27h left"]],
-          ["Codex", ["52%", "31h left"]],
-          ["Claude Code", ["6%", "46h left", "no 5h cap"]],
-          ["OpenCode", ["45%", "5d left", "mo"]],
-          ["CommandCode", ["5%", "28d left", "mo"]],
-          ["Vercel Token Pass", ["81%", "5 Dec", "mo"]],
+          ["Codex", ["£200/mo", "52%", "31h left"]],
+          ["Claude Code", ["£180/mo", "6%", "46h left", "no 5h cap"]],
+        ];
+        const monthlyRows = [
+          ["OpenCode", ["45%", "5d left"]],
+          ["CommandCode", ["5%", "28d left"]],
+          ["Vercel Token Pass", ["81%", "5 Dec"]],
           ["OpenRouter", ["-$0.20 left"]],
         ];
-        for (const [name, readings] of rows) {
-          for (const reading of readings) {
-            await poolRow("Weekly and monthly", name)
-              .getByText(reading, { exact: true })
-              .waitFor();
+        for (const [section, rows] of [
+          ["Weekly", weeklyRows],
+          ["Monthly", monthlyRows],
+        ]) {
+          for (const [name, readings] of rows) {
+            for (const reading of readings) {
+              await poolRow(section, name)
+                .getByText(reading, { exact: true })
+                .waitFor();
+            }
           }
+          assert.deepEqual(
+            await poolNames(section),
+            rows.map(([name]) => `${name} ↗`),
+            `${id}: the ${section} rows are not ordered by soonest reset`
+          );
+          await assertPoolLabels(section);
         }
-        assert.deepEqual(
-          await poolNames("Weekly and monthly"),
-          rows.map(([name]) => `${name} ↗`),
-          `${id}: the weekly and monthly rows are not ordered by soonest reset`
-        );
-        await assertPoolLabels("Weekly and monthly");
-        await poolRow("Weekly and monthly", "Google Claude/GPT")
+        await poolRow("Weekly", "Google Claude/GPT")
           .getByRole("img", {
             name: "Google Claude/GPT 0% burned of 84% elapsed",
             exact: true,
           })
           .waitFor();
+        const weeklyNames = new Set(weeklyRows.map(([name]) => name));
         for (const [name, href] of usageLinks) {
-          const rowLink = poolRow("Weekly and monthly", name).getByRole("link");
+          const section = weeklyNames.has(name) ? "Weekly" : "Monthly";
+          const rowLink = poolRow(section, name).getByRole("link");
           await rowLink.waitFor();
           assert.equal(
             await rowLink.getAttribute("href"),
@@ -858,7 +867,8 @@ async function drive(browser, state, width, colorScheme, baseURL) {
         await page.mouse.move(0, 0);
         for (const name of ["Grok", "DeepSeek", "Cursor"]) {
           assert.equal(
-            await poolRow("Weekly and monthly", name).count(),
+            (await poolRow("Weekly", name).count()) +
+              (await poolRow("Monthly", name).count()),
             0,
             `${id}: the retired ${name} plan is still on the page`
           );
@@ -898,15 +908,16 @@ async function drive(browser, state, width, colorScheme, baseURL) {
         );
         assert.deepEqual(
           (await page.getByRole("heading", { level: 2 }).allInnerTexts()).slice(
-            -4
+            -5
           ),
           [
-            "Weekly and monthly",
+            "Weekly",
+            "Monthly",
             "5h windows",
             "Value vs spend (30d)",
             "Subscriptions",
           ],
-          `${id}: the usage sections are not ordered Weekly and monthly, 5h windows, Value vs spend (30d), Subscriptions`
+          `${id}: the usage sections are not ordered Weekly, Monthly, 5h windows, Value vs spend (30d), Subscriptions`
         );
         await page.screenshot({
           path: join(proof, `${id}-before.png`),
