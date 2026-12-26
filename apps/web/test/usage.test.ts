@@ -411,9 +411,8 @@ describe("usage page", () => {
           expectElement(
             text("Every pool is on track to finish near 100%.")
           ).toExist(),
-          expectElement(
-            role("heading", { name: "Weekly and monthly" })
-          ).toExist(),
+          expectElement(role("heading", { name: "Weekly" })).toExist(),
+          expectElement(role("heading", { name: "Monthly" })).not.toExist(),
           expectElement(role("heading", { name: "5h windows" })).not.toExist(),
           expectElement(
             role("img", { name: "Fixture Plan 67% burned of 54% elapsed" })
@@ -671,9 +670,8 @@ describe("usage page", () => {
           )
         ),
         expectElement(text("No plans yet.")).toExist(),
-        expectElement(
-          role("heading", { name: "Weekly and monthly" })
-        ).not.toExist()
+        expectElement(role("heading", { name: "Weekly" })).not.toExist(),
+        expectElement(role("heading", { name: "Monthly" })).not.toExist()
       );
     })
   );
@@ -944,13 +942,108 @@ describe("usage page", () => {
               Option.some(feed)
             )
           ),
-          expectElement(
-            role("heading", { name: "Weekly and monthly" })
-          ).toExist(),
+          expectElement(role("heading", { name: "Weekly" })).toExist(),
           expectElement(role("heading", { name: "5h windows" })).toExist(),
           expectElement(link("Antigravity")).toExist(),
           expectElement(link("Google Gemini")).not.toExist(),
           expectElement(text("48m left")).toExist()
+        );
+      })
+  );
+
+  it.effect(
+    "splits Monthly out from Weekly and hides cancelled plans from active rows",
+    () =>
+      Effect.gen(function* splitWeeklyAndMonthly() {
+        const [base] = usageFeed.usage.cards;
+
+        const feed = yield* decodeFeed(
+          fixturePath,
+          JSON.stringify({
+            ...usageFeed,
+            usage: {
+              ...usageFeed.usage,
+              cards: [
+                {
+                  ...base,
+                  elapsedPct: 73,
+                  name: "Claude",
+                  paceDelta: -67,
+                  plan: "claude",
+                  primaryWindow: "week",
+                  remainingHours: 46,
+                  usedPct: 6,
+                  windows: [
+                    {
+                      elapsedPct: 73,
+                      label: "week",
+                      remainingHours: 46,
+                      usedPct: 6,
+                    },
+                  ],
+                },
+                {
+                  ...base,
+                  elapsedPct: 83,
+                  name: "OpenCode",
+                  paceDelta: -38,
+                  plan: "opencode",
+                  primaryWindow: "month",
+                  remainingHours: 120,
+                  usedPct: 45,
+                  windows: [
+                    {
+                      elapsedPct: 83,
+                      label: "month",
+                      remainingHours: 120,
+                      usedPct: 45,
+                    },
+                  ],
+                },
+                {
+                  ...base,
+                  loadText: "idle",
+                  mode: "none",
+                  name: "Vercel Token Pass",
+                  paceDelta: null,
+                  plan: "vercel",
+                  primaryWindow: "month",
+                  usedPct: null,
+                  windows: [],
+                },
+              ],
+              subscriptions: [
+                {
+                  effectiveDate: "2026-12-05",
+                  effectiveNote: "Unsubscribed Dec 5",
+                  id: "vercel-token-pass",
+                  monthlyGbp: 0,
+                  name: "Vercel Token Pass",
+                  nextMonthlyGbp: 0,
+                  payer: "Hypertask",
+                  plan: "vercel",
+                  status: "cancelled",
+                },
+              ],
+            },
+          })
+        );
+
+        scene(
+          { update, view },
+          given(
+            initialModel(
+              { items: [], route: SiteRoute.Usage() },
+              Option.some(feed)
+            )
+          ),
+          expectElement(role("heading", { name: "Weekly" })).toExist(),
+          expectElement(role("heading", { name: "Monthly" })).toExist(),
+          expectElement(text("mo")).not.toExist(),
+          expectElement(link("Claude")).toExist(),
+          expectElement(link("OpenCode")).toExist(),
+          expectElement(link("Vercel Token Pass")).not.toExist(),
+          expectElement(role("heading", { name: "Subscriptions" })).toExist()
         );
       })
   );

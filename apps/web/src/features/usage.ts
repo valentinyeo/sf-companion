@@ -483,15 +483,10 @@ const cardClock = (card: UsageCardValue, used: number): number | null => {
   return card.elapsedPct ?? derived;
 };
 
-const cycleTag = (card: UsageCardValue): string | null => {
-  if (card.primaryWindow === "month") {
-    return "mo";
-  }
-
-  return card.plan === "claude" && fiveHourRows(card).length === 0
+const cycleTag = (card: UsageCardValue): string | null =>
+  card.plan === "claude" && fiveHourRows(card).length === 0
     ? "no 5h cap"
     : null;
-};
 
 const mainRows = (card: UsageCardValue): readonly PoolRow[] => {
   if (card.mode !== "percent" || card.usedPct === null) {
@@ -802,11 +797,25 @@ const coachLines = (
   ];
 };
 
+const activeUsageCards = (
+  feed: FactoryFeedValue
+): readonly UsageCardValue[] => {
+  const cancelled = new Set(
+    (feed.usage.subscriptions ?? [])
+      .filter((entry) => entry.status === "cancelled" && entry.plan !== null)
+      .map((entry) => entry.plan)
+  );
+
+  return feed.usage.cards.filter((card) => !cancelled.has(card.plan));
+};
+
 const usageCoach = (
-  cards: readonly UsageCardValue[],
+  feed: FactoryFeedValue,
   elapsed: number,
   h: HtmlBuilder<AppMessage>
 ): readonly Html[] => {
+  const cards = activeUsageCards(feed);
+
   if (cards.length === 0) {
     return [
       h.section(
@@ -816,13 +825,20 @@ const usageCoach = (
     ];
   }
 
-  const main = soonestFirst(cards.flatMap(mainRows)).map((row) =>
-    countDown(row, elapsed)
-  );
+  const weekly = soonestFirst(
+    cards.filter((card) => card.primaryWindow === "week").flatMap(mainRows)
+  ).map((row) => countDown(row, elapsed));
+
+  const monthly = soonestFirst(
+    cards.filter((card) => card.primaryWindow === "month").flatMap(mainRows)
+  ).map((row) => countDown(row, elapsed));
+
+  const balances = cards.flatMap(balanceRows);
 
   return [
-    ...coachLines(main, h),
-    ...poolSection("Weekly and monthly", main, cards.flatMap(balanceRows), h),
+    ...coachLines([...weekly, ...monthly], h),
+    ...poolSection("Weekly", weekly, monthly.length === 0 ? balances : [], h),
+    ...poolSection("Monthly", monthly, monthly.length > 0 ? balances : [], h),
     ...poolSection(
       "5h windows",
       soonestFirst(cards.flatMap(fiveHourRows)).map((row) =>
@@ -851,11 +867,7 @@ export const usageView = (
         h.h1([], ["Usage"]),
         h.p([], [h.a([h.Href(burnRouter())], ["Where did the tokens go?"])]),
         ...(age === null ? [] : [age]),
-        ...usageCoach(
-          feed.usage.cards,
-          elapsedHours(feed.generatedAt, model.nowMs),
-          h
-        ),
+        ...usageCoach(feed, elapsedHours(feed.generatedAt, model.nowMs), h),
         ...valueSection(feed, h),
         ...subscriptionsSection(feed, h),
       ];
