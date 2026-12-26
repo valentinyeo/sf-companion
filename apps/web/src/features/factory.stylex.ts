@@ -141,7 +141,7 @@ export const factoryStyles = stylex.create({
     display: "grid",
     gap: { default: "0.35rem 1rem", [NARROW]: "0.3rem 0.6rem" },
     gridTemplateColumns: {
-      default: "minmax(16ch, 1.1fr) 7.5ch minmax(12ch, 1.5fr) 5ch 9.5ch",
+      default: "minmax(19ch, 1.2fr) 7.5ch minmax(11ch, 1.4fr) 5ch 9.5ch",
       [NARROW]: "minmax(0, 1fr) auto 4.5ch 8.5ch",
     },
   },

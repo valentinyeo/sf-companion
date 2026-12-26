@@ -1012,6 +1012,18 @@ describe("usage page", () => {
                   usedPct: null,
                   windows: [],
                 },
+                {
+                  ...base,
+                  creditUsd: -0.21,
+                  loadText: "idle",
+                  mode: "credit",
+                  name: "OpenRouter",
+                  paceDelta: null,
+                  plan: "openrouter",
+                  primaryWindow: "week",
+                  usedPct: null,
+                  windows: [],
+                },
               ],
               subscriptions: [
                 {
@@ -1037,6 +1049,17 @@ describe("usage page", () => {
                   status: "downgrading",
                 },
                 {
+                  effectiveDate: "2026-12-01",
+                  effectiveNote: "Old cancelled Claude plan",
+                  id: "claude-old",
+                  monthlyGbp: 90,
+                  name: "Old Claude",
+                  nextMonthlyGbp: 0,
+                  payer: "Yeo UX",
+                  plan: "claude",
+                  status: "cancelled",
+                },
+                {
                   effectiveDate: "2026-12-05",
                   effectiveNote: "Unsubscribed Dec 5",
                   id: "vercel-token-pass",
@@ -1046,6 +1069,17 @@ describe("usage page", () => {
                   payer: "Hypertask",
                   plan: "vercel",
                   status: "cancelled",
+                },
+                {
+                  effectiveDate: null,
+                  effectiveNote: "Pay as you go paused",
+                  id: "openrouter",
+                  monthlyGbp: 0,
+                  name: "OpenRouter",
+                  nextMonthlyGbp: 0,
+                  payer: "Yeo UX",
+                  plan: "openrouter",
+                  status: "paused",
                 },
               ],
             },
@@ -1068,6 +1102,7 @@ describe("usage page", () => {
           expectElement(link("Claude")).toExist(),
           expectElement(link("OpenCode")).toExist(),
           expectElement(link("Vercel Token Pass")).not.toExist(),
+          expectElement(link("OpenRouter")).not.toExist(),
           expectElement(role("heading", { name: "Subscriptions" })).toExist()
         );
       })

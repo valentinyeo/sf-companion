@@ -842,13 +842,31 @@ const coachLines = (
 const activeUsageCards = (
   feed: FactoryFeedValue
 ): readonly UsageCardValue[] => {
-  const cancelled = new Set(
-    (feed.usage.subscriptions ?? [])
-      .filter((entry) => entry.status === "cancelled" && entry.plan !== null)
+  const subscriptions = feed.usage.subscriptions ?? [];
+
+  const live = new Set(
+    subscriptions
+      .filter(
+        (entry) =>
+          entry.status !== "cancelled" &&
+          entry.status !== "paused" &&
+          entry.plan !== null
+      )
       .map((entry) => entry.plan)
   );
 
-  return feed.usage.cards.filter((card) => !cancelled.has(card.plan));
+  const retired = new Set(
+    subscriptions
+      .filter(
+        (entry) =>
+          (entry.status === "cancelled" || entry.status === "paused") &&
+          entry.plan !== null &&
+          !live.has(entry.plan)
+      )
+      .map((entry) => entry.plan)
+  );
+
+  return feed.usage.cards.filter((card) => !retired.has(card.plan));
 };
 
 const usageCoach = (
