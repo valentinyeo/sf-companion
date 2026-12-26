@@ -472,7 +472,7 @@ async function drive(browser, state, width, colorScheme, baseURL) {
       .getByRole("link")
       .allInnerTexts();
   async function assertPoolLabels(section) {
-    for (const label of ["Burn vs time", "Used", "Resets in"]) {
+    for (const label of ["Cost", "Burn vs time", "Used", "Resets in"]) {
       assert.equal(
         await homeSection(section)
           .getByText(label, { exact: true })
@@ -802,8 +802,8 @@ async function drive(browser, state, width, colorScheme, baseURL) {
         const weeklyRows = [
           ["Google Gemini", ["6%", "27h left"]],
           ["Google Claude/GPT", ["0%", "27h left"]],
-          ["Codex", ["52%", "31h left"]],
-          ["Claude Code", ["6%", "46h left", "no 5h cap"]],
+          ["Codex", ["£200/mo", "52%", "31h left"]],
+          ["Claude Code", ["£180/mo", "6%", "46h left", "no 5h cap"]],
         ];
         const monthlyRows = [
           ["OpenCode", ["45%", "5d left"]],

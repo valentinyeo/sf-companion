@@ -633,7 +633,40 @@ const pacingBar = (row: PoolRow, h: HtmlBuilder<AppMessage>): Html => {
   );
 };
 
-const poolRow = (row: PoolRow, h: HtmlBuilder<AppMessage>): Html => {
+const planMonthlyCosts = (
+  feed: FactoryFeedValue
+): ReadonlyMap<string, number> => {
+  const costs = new Map<string, number>();
+
+  for (const entry of feed.usage.subscriptions ?? []) {
+    if (
+      entry.status === "cancelled" ||
+      entry.plan === null ||
+      entry.monthlyGbp === null
+    ) {
+      continue;
+    }
+
+    costs.set(entry.plan, (costs.get(entry.plan) ?? 0) + entry.monthlyGbp);
+  }
+
+  return costs;
+};
+
+const shortCost = (
+  plan: UsageCardValue["plan"],
+  costs: ReadonlyMap<string, number>
+): string => {
+  const gbp = costs.get(plan);
+
+  return gbp === undefined ? "–" : `£${Math.round(gbp)}/mo`;
+};
+
+const poolRow = (
+  row: PoolRow,
+  costs: ReadonlyMap<string, number>,
+  h: HtmlBuilder<AppMessage>
+): Html => {
   const toneStyle = cueStyles[paceTone(row)];
   const left = row.hours === null ? row.resetFallback : timeLeft(row.hours);
 
@@ -654,6 +687,10 @@ const poolRow = (row: PoolRow, h: HtmlBuilder<AppMessage>): Html => {
                 h.small([h.Class(classes(factoryStyles.poolTag))], [row.tag]),
               ]),
         ]
+      ),
+      h.span(
+        [h.Class(classes(factoryStyles.poolCost))],
+        [shortCost(row.plan, costs)]
       ),
       pacingBar(row, h),
       h.span(
@@ -678,6 +715,10 @@ const balanceRow = (row: BalanceRow, h: HtmlBuilder<AppMessage>): Html =>
   );
 
 const poolLabels = (h: HtmlBuilder<AppMessage>): readonly Html[] => [
+  h.span(
+    [h.Class(classes(factoryStyles.poolLabel, factoryStyles.poolLabelEnd))],
+    ["Cost"]
+  ),
   h.span([h.Class(classes(factoryStyles.poolLabel))], ["Burn vs time"]),
   ...["Used", "Resets in"].map((label) =>
     h.span(
@@ -691,6 +732,7 @@ const poolSection = (
   title: string,
   pools: readonly PoolRow[],
   balances: readonly BalanceRow[],
+  costs: ReadonlyMap<string, number>,
   h: HtmlBuilder<AppMessage>
 ): readonly Html[] =>
   pools.length + balances.length === 0
@@ -713,7 +755,7 @@ const poolSection = (
             h.ul(
               [h.Class(classes(factoryStyles.poolList))],
               [
-                ...pools.map((row) => poolRow(row, h)),
+                ...pools.map((row) => poolRow(row, costs, h)),
                 ...balances.map((row) => balanceRow(row, h)),
               ]
             ),
@@ -834,17 +876,31 @@ const usageCoach = (
   ).map((row) => countDown(row, elapsed));
 
   const balances = cards.flatMap(balanceRows);
+  const costs = planMonthlyCosts(feed);
 
   return [
     ...coachLines([...weekly, ...monthly], h),
-    ...poolSection("Weekly", weekly, monthly.length === 0 ? balances : [], h),
-    ...poolSection("Monthly", monthly, monthly.length > 0 ? balances : [], h),
+    ...poolSection(
+      "Weekly",
+      weekly,
+      monthly.length === 0 ? balances : [],
+      costs,
+      h
+    ),
+    ...poolSection(
+      "Monthly",
+      monthly,
+      monthly.length > 0 ? balances : [],
+      costs,
+      h
+    ),
     ...poolSection(
       "5h windows",
       soonestFirst(cards.flatMap(fiveHourRows)).map((row) =>
         countDown(row, elapsed)
       ),
       [],
+      costs,
       h
     ),
   ];

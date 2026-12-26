@@ -130,12 +130,19 @@ export const factoryStyles = stylex.create({
     order: { default: 0, [NARROW]: 1 },
     position: "relative",
   },
+  poolCost: {
+    color: surface.muted,
+    fontSize: reader.fontSmall,
+    fontVariantNumeric: "tabular-nums",
+    textAlign: "end",
+    whiteSpace: "nowrap",
+  },
   poolGrid: {
     display: "grid",
-    gap: { default: "0.35rem 1.25rem", [NARROW]: "0.3rem 0.75rem" },
+    gap: { default: "0.35rem 1rem", [NARROW]: "0.3rem 0.6rem" },
     gridTemplateColumns: {
-      default: "minmax(17ch, 1.15fr) minmax(14ch, 1.8fr) 6ch 10ch",
-      [NARROW]: "minmax(0, 1fr) 5ch 10ch",
+      default: "minmax(16ch, 1.1fr) 7.5ch minmax(12ch, 1.5fr) 5ch 9.5ch",
+      [NARROW]: "minmax(0, 1fr) auto 4.5ch 8.5ch",
     },
   },
   poolHead: { alignItems: "baseline" },

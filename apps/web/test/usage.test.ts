@@ -417,6 +417,7 @@ describe("usage page", () => {
           expectElement(
             role("img", { name: "Fixture Plan 67% burned of 54% elapsed" })
           ).toExist(),
+          expectElement(text("Cost")).toExist(),
           expectElement(text("Burn vs time")).toExist(),
           expectElement(text("Used")).toExist(),
           expectElement(text("Resets in")).toExist(),
@@ -1014,6 +1015,28 @@ describe("usage page", () => {
               ],
               subscriptions: [
                 {
+                  effectiveDate: "2027-01-06",
+                  effectiveNote: null,
+                  id: "claude-ultra",
+                  monthlyGbp: 180,
+                  name: "Claude Ultra",
+                  nextMonthlyGbp: 180,
+                  payer: "Yeo UX",
+                  plan: "claude",
+                  status: "active",
+                },
+                {
+                  effectiveDate: "2026-12-30",
+                  effectiveNote: null,
+                  id: "opencode-go-plus",
+                  monthlyGbp: 31.6,
+                  name: "OpenCode Go Plus",
+                  nextMonthlyGbp: 7.9,
+                  payer: "Hypertask",
+                  plan: "opencode",
+                  status: "downgrading",
+                },
+                {
                   effectiveDate: "2026-12-05",
                   effectiveNote: "Unsubscribed Dec 5",
                   id: "vercel-token-pass",
@@ -1040,6 +1063,8 @@ describe("usage page", () => {
           expectElement(role("heading", { name: "Weekly" })).toExist(),
           expectElement(role("heading", { name: "Monthly" })).toExist(),
           expectElement(text("mo")).not.toExist(),
+          expectElement(text("£180/mo")).toExist(),
+          expectElement(text("£32/mo")).toExist(),
           expectElement(link("Claude")).toExist(),
           expectElement(link("OpenCode")).toExist(),
           expectElement(link("Vercel Token Pass")).not.toExist(),
